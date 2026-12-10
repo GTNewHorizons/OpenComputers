@@ -30,7 +30,7 @@ class GuiHandler extends INEIGuiAdapter {
             true
           case _ => false
         }
-      case _ => super.handleDragNDrop(gui, mousex, mousey, draggedStack, button)
+      case _ => false
     }
   }
 }
