@@ -6,7 +6,7 @@ import gregtech.api.interfaces.tileentity.{IGregTechTileEntity, ITurnable}
 import gregtech.api.items.MetaGeneratedTool
 import li.cil.oc.api.event.{GeolyzerEvent, RobotUsedToolEvent}
 import net.minecraft.item.ItemStack
-import net.minecraft.util.{EnumChatFormatting, IChatComponent}
+import net.minecraft.util.IChatComponent
 
 import scala.collection.convert.WrapAsScala._
 
@@ -28,7 +28,7 @@ object EventHandlerGregTech {
           val lines = new java.util.ArrayList[IChatComponent]()
           meta.getInfoData(lines)
           // Lua gets plain text, translated and formatted on the server.
-          e.data += "sensorInformation" -> lines.map(line => EnumChatFormatting.getTextWithoutFormattingCodes(line.getUnformattedText)).toArray
+          e.data += "sensorInformation" -> DeviceInformation.toPlainText(lines)
           e.data += "machineType"       -> meta.getInventoryName
           e.data += "metaId"            -> meta.getClass.getSimpleName
           e.data += "gtMetaId"          -> Int.box(gtTe.getMetaTileID.toInt)
