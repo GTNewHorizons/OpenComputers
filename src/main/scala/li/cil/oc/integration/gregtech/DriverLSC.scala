@@ -39,5 +39,17 @@ object DriverLSC extends SidedBlock {
 
     @Callback(doc = "function():string --  Returns the amount of electricity containable in this Block, in EU units! (As a string for HUGE amounts.)")
     def getEUCapacityString(context: Context, args: Arguments): Array[AnyRef] = result(tileEntity.getEnergyCapacity.toString)
+
+    @Callback(doc = "function():number -- Returns the average EU received per tick over the last 100 ticks.")
+    def getAverageEUInput(context: Context, args: Arguments): Array[AnyRef] = result(tileEntity.getEnergyInputValues.avgLong())
+
+    @Callback(doc = "function():number -- Returns the average EU supplied per tick over the last 100 ticks.")
+    def getAverageEUOutput(context: Context, args: Arguments): Array[AnyRef] = result(tileEntity.getEnergyOutputValues.avgLong())
+
+    @Callback(doc = "function():number -- Returns passive energy loss in EU per tick, including maintenance penalties.")
+    def getPassiveDischargeAmount(context: Context, args: Arguments): Array[AnyRef] = result(tileEntity.getPassiveDischargeAmount)
+
+    @Callback(doc = "function():number -- Returns the number of maintenance problems.")
+    def getMaintenanceProblems(context: Context, args: Arguments): Array[AnyRef] = result(tileEntity.getIdealStatus - tileEntity.getRepairStatus)
   }
 }
