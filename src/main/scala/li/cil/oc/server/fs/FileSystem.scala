@@ -4,7 +4,6 @@ import java.io
 import java.net.MalformedURLException
 import java.net.URISyntaxException
 import java.net.URL
-import java.nio.file.InvalidPathException
 import java.util.UUID
 
 import li.cil.oc.OpenComputers
@@ -54,32 +53,23 @@ object FileSystem extends api.detail.FileSystemAPI {
 
   def isValidFilename(name: String): Boolean = !name.exists(invalidChars.contains)
 
-  def isValidPath(path: String): Boolean = isValidFilename(path) && !path.split('/').contains("..")
-
   def validatePath(path: String): String = {
-    if (!isValidPath(path)) {
-      throw new java.io.IOException("path contains invalid characters or parent directory references")
+    if (!isValidFilename(path)) {
+      throw new java.io.IOException("path contains invalid characters")
     }
-    path
+    cleanPath(path)
   }
 
   /**
-   * Resolves a path strictly inside the specified directory.
-   *
-   * Use this for names loaded from NBT. Symbolic links are not resolved, to
-   * allow server owners to relocate folders.
-   *
-   * @return the normalized file, or `None` if it would not be inside the directory.
+   * Resolves `.` and `..` in a path relative to some root folder. The root
+   * itself becomes an empty string. Paths leading out of the root are rejected.
    */
-  def resolveInside(directory: io.File, path: String): Option[io.File] =
-    try {
-      val base = directory.toPath.toAbsolutePath.normalize()
-      val resolved = new io.File(directory, path).toPath.toAbsolutePath.normalize()
-      if (resolved != base && resolved.startsWith(base)) Some(resolved.toFile) else None
-    }
-    catch {
-      case _: InvalidPathException => None
-    }
+  def cleanPath(path: String): String = {
+    val result = com.google.common.io.Files.simplifyPath(path)
+    if (result.startsWith("../") || result == "..") throw new io.FileNotFoundException(path)
+    if (result == "/" || result == ".") ""
+    else result
+  }
 
   override def fromClass(clazz: Class[_], domain: String, root: String): api.fs.FileSystem = {
     val innerPath = ("/assets/" + domain + "/" + (root.trim + "/")).replace("//", "/")
@@ -123,22 +113,22 @@ object FileSystem extends api.detail.FileSystemAPI {
     }
   }
 
-  override def fromSaveDirectory(root: String, capacity: Long, buffered: Boolean): Capacity =
-    resolveInside(SaveHandler.savePath, root) match {
-      case Some(path) =>
-        if (!path.isDirectory) {
-          path.delete()
-        }
-        path.mkdirs()
-        if (path.exists() && path.isDirectory) {
-          if (buffered) new BufferedFileSystem(path, capacity)
-          else new ReadWriteFileSystem(path, capacity)
-        }
-        else null
-      case _ =>
-        OpenComputers.log.warn(s"Refused to open file system outside the save folder: '$root'.")
-        null
+  override def fromSaveDirectory(root: String, capacity: Long, buffered: Boolean): Capacity = {
+    val path = try new io.File(SaveHandler.savePath, validatePath(root)) catch {
+      case e: io.IOException =>
+        OpenComputers.log.warn(s"Invalid file system folder '$root'.", e)
+        return null
     }
+    if (!path.isDirectory) {
+      path.delete()
+    }
+    path.mkdirs()
+    if (path.exists() && path.isDirectory) {
+      if (buffered) new BufferedFileSystem(path, capacity)
+      else new ReadWriteFileSystem(path, capacity)
+    }
+    else null
+  }
 
   def removeAddress(fsStack: ItemStack): Boolean = {
     Delegator.subItem(fsStack) match {
@@ -166,7 +156,7 @@ object FileSystem extends api.detail.FileSystemAPI {
     else null
 
   override def asReadOnly(fileSystem: api.fs.FileSystem): api.fs.FileSystem =
-    if (fileSystem == null || fileSystem.isReadOnly) fileSystem
+    if (fileSystem.isReadOnly) fileSystem
     else {
       new ReadOnlyWrapper(fileSystem)
     }

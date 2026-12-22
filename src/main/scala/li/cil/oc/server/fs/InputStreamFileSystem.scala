@@ -5,7 +5,6 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.ReadableByteChannel
 
-import li.cil.oc.OpenComputers
 import li.cil.oc.api
 import li.cil.oc.api.fs.Mode
 import net.minecraft.nbt.NBTTagCompound
@@ -60,14 +59,14 @@ trait InputStreamFileSystem extends api.fs.FileSystem {
       val handle = handleNbt.getInteger("handle")
       val path = handleNbt.getString("path")
       val position = handleNbt.getLong("position")
-      if (FileSystem.isValidPath(path)) openInputChannel(path) match {
+      // Unlike paths passed to open(), saved ones may be invalid or point to a missing file
+      (try openInputChannel(path) catch { case _: IOException => None }) match {
         case Some(channel) =>
           val fileHandle = new Handle(this, handle, path, channel)
           channel.position(position)
           handles += handle -> fileHandle
         case _ => // The source file seems to have disappeared since last time.
       }
-      else OpenComputers.log.warn(s"Discarded saved file handle with invalid path '$path'.")
     })
   }
 

@@ -54,21 +54,14 @@ object SaveHandler {
       if (!chunkPath.exists()) {
         chunkPath.mkdirs()
       }
-      FileSystem.resolveInside(chunkPath, this.name) match {
-        case Some(file) => write(file)
-        case _ => OpenComputers.log.warn(s"Refused to save auxiliary tile entity data with invalid name '$name'.")
-      }
-    }
-
-    private def write(file: io.File): Unit = {
       try {
-        // val fos = new GZIPOutputStream(new io.FileOutputStream(file))
+        val file = new io.File(chunkPath, FileSystem.validatePath(this.name))
         val fos = new io.BufferedOutputStream(new io.FileOutputStream(file))
         fos.write(this.data)
         fos.close()
       }
       catch {
-        case e: io.IOException => OpenComputers.log.warn(s"Error saving auxiliary tile entity data to '${file.getAbsolutePath}.", e)
+        case e: io.IOException => OpenComputers.log.warn(s"Error saving auxiliary tile entity data to '$chunkPath/$name'.", e)
       }
     }
   }
@@ -181,12 +174,9 @@ object SaveHandler {
     val path = statePath
     val dimPath = new io.File(path, dimension.toString)
     val chunkPath = new io.File(dimPath, s"${chunk.chunkXPos}.${chunk.chunkZPos}")
-    val file = FileSystem.resolveInside(chunkPath, name) match {
-      case Some(value) if value.exists() => value
-      case _ => return Array.empty[Byte]
-    }
     try {
-      // val bis = new io.BufferedInputStream(new GZIPInputStream(new io.FileInputStream(file)))
+      val file = new io.File(chunkPath, FileSystem.validatePath(name))
+      if (!file.exists()) return Array.empty[Byte]
       val bis = new io.BufferedInputStream(new io.FileInputStream(file))
       val bos = new io.ByteArrayOutputStream
       val buffer = new Array[Byte](8 * 1024)

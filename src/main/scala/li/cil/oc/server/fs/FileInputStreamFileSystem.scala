@@ -43,7 +43,7 @@ trait FileInputStreamFileSystem extends InputStreamFileSystem {
 
   // ----------------------------------------------------------------------- //
 
-  override protected def openInputChannel(path: String) = Some(new FileChannel(new io.File(root, path)))
+  override protected def openInputChannel(path: String) = Some(new FileChannel(new io.File(root, FileSystem.validatePath(path))))
 
   protected class FileChannel(file: io.File) extends InputChannel {
     val channel = new io.RandomAccessFile(file, "r").getChannel
