@@ -14,6 +14,7 @@ import li.cil.oc.OpenComputers
 import li.cil.oc.Settings
 import li.cil.oc.api.machine.MachineHost
 import li.cil.oc.api.network.EnvironmentHost
+import li.cil.oc.server.fs.FileSystem
 import li.cil.oc.util.BlockPosition
 import li.cil.oc.util.SafeThreadPool
 import li.cil.oc.util.ThreadPoolFactory
@@ -53,7 +54,13 @@ object SaveHandler {
       if (!chunkPath.exists()) {
         chunkPath.mkdirs()
       }
-      val file = new io.File(chunkPath, this.name)
+      FileSystem.resolveInside(chunkPath, this.name) match {
+        case Some(file) => write(file)
+        case _ => OpenComputers.log.warn(s"Refused to save auxiliary tile entity data with invalid name '$name'.")
+      }
+    }
+
+    private def write(file: io.File): Unit = {
       try {
         // val fos = new GZIPOutputStream(new io.FileOutputStream(file))
         val fos = new io.BufferedOutputStream(new io.FileOutputStream(file))
@@ -174,8 +181,10 @@ object SaveHandler {
     val path = statePath
     val dimPath = new io.File(path, dimension.toString)
     val chunkPath = new io.File(dimPath, s"${chunk.chunkXPos}.${chunk.chunkZPos}")
-    val file = new io.File(chunkPath, name)
-    if (!file.exists()) return Array.empty[Byte]
+    val file = FileSystem.resolveInside(chunkPath, name) match {
+      case Some(value) if value.exists() => value
+      case _ => return Array.empty[Byte]
+    }
     try {
       // val bis = new io.BufferedInputStream(new GZIPInputStream(new io.FileInputStream(file)))
       val bis = new io.BufferedInputStream(new io.FileInputStream(file))

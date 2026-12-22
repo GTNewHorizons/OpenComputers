@@ -3,6 +3,7 @@ package li.cil.oc.server.fs
 import java.io.FileNotFoundException
 import java.io.IOException
 
+import li.cil.oc.OpenComputers
 import li.cil.oc.api
 import li.cil.oc.api.fs.Mode
 import net.minecraft.nbt.NBTTagCompound
@@ -53,10 +54,11 @@ trait OutputStreamFileSystem extends InputStreamFileSystem {
     (0 until handlesNbt.tagCount).map(handlesNbt.getCompoundTagAt).foreach(handleNbt => {
       val handle = handleNbt.getInteger("handle")
       val path = handleNbt.getString("path")
-      openOutputHandle(handle, path, Mode.Append) match {
+      if (FileSystem.isValidPath(path)) openOutputHandle(handle, path, Mode.Append) match {
         case Some(fileHandle) => handles += handle -> fileHandle
         case _ => // The source file seems to have changed since last time.
       }
+      else OpenComputers.log.warn(s"Discarded saved file handle with invalid path '$path'.")
     })
   }
 

@@ -4,6 +4,7 @@ import java.util.UUID
 
 import cpw.mods.fml.relauncher.Side
 import cpw.mods.fml.relauncher.SideOnly
+import li.cil.oc.OpenComputers
 import li.cil.oc.Settings
 import li.cil.oc.api
 import li.cil.oc.api.Driver
@@ -12,6 +13,7 @@ import li.cil.oc.api.network.Analyzable
 import li.cil.oc.api.network.Visibility
 import li.cil.oc.common.item.data.DriveData
 import li.cil.oc.common.Slot
+import li.cil.oc.integration.opencomputers.DriverFileSystem
 import li.cil.oc.server.component.FileSystem
 import li.cil.oc.server.{PacketSender => ServerPacketSender}
 import li.cil.oc.util.ExtendedNBT._
@@ -77,9 +79,15 @@ class Raid extends traits.Environment with traits.Inventory with traits.Rotatabl
     }
   }
 
-  def tryCreateRaid(id: String) {
+  def loadRaid(nbt: NBTTagCompound) {
+    tryCreateRaid(DriverFileSystem.addressFromTag(nbt))
+    filesystem.foreach(_.load(nbt))
+  }
+
+  private def tryCreateRaid(id: String) {
     if (items.count(_.isDefined) == items.length && filesystem.fold(true)(fs => fs.node == null || fs.node.address != id)) {
       filesystem.foreach(fs => if (fs.node != null) fs.node.remove())
+      filesystem = None
       items.foreach(fs => fs match {
         case Some(fsStack) =>
           val drive = new DriveData(fsStack)
@@ -92,14 +100,17 @@ class Raid extends traits.Environment with traits.Inventory with traits.Rotatabl
         api.FileSystem.fromSaveDirectory(id, wipeDisksAndComputeSpace, Settings.get.bufferChanges),
         label, this, Settings.resourceDomain + ":hdd_access", 6).
         asInstanceOf[FileSystem]
-      val nbtToSetAddress = new NBTTagCompound()
-      nbtToSetAddress.setString("address", id)
-      fs.node.load(nbtToSetAddress)
-      fs.node.setVisibility(Visibility.Network)
-      // Ensure we're in a network before connecting the raid fs.
-      api.Network.joinNewNetwork(node)
-      node.connect(fs.node)
-      filesystem = Option(fs)
+      if (fs == null) OpenComputers.log.warn(s"Failed to create file system for raid '$id'.")
+      else {
+        val nbtToSetAddress = new NBTTagCompound()
+        nbtToSetAddress.setString("address", id)
+        fs.node.load(nbtToSetAddress)
+        fs.node.setVisibility(Visibility.Network)
+        // Ensure we're in a network before connecting the raid fs.
+        api.Network.joinNewNetwork(node)
+        node.connect(fs.node)
+        filesystem = Option(fs)
+      }
     }
   }
 
@@ -125,9 +136,7 @@ class Raid extends traits.Environment with traits.Inventory with traits.Rotatabl
   override def readFromNBTForServer(nbt: NBTTagCompound) {
     super.readFromNBTForServer(nbt)
     if (nbt.hasKey(Settings.namespace + "fs")) {
-      val tag = nbt.getCompoundTag(Settings.namespace + "fs")
-      tryCreateRaid(tag.getCompoundTag("node").getString("address"))
-      filesystem.foreach(fs => fs.load(tag))
+      loadRaid(nbt.getCompoundTag(Settings.namespace + "fs"))
     }
     label.load(nbt)
   }

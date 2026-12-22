@@ -62,8 +62,7 @@ class Raid(protected implicit val tileTag: ClassTag[tileentity.Raid]) extends Si
       }
       data.label.foreach(tileEntity.label.setLabel)
       if (!data.filesystem.hasNoTags) {
-        tileEntity.tryCreateRaid(data.filesystem.getCompoundTag("node").getString("address"))
-        tileEntity.filesystem.foreach(_.load(data.filesystem))
+        tileEntity.loadRaid(data.filesystem)
       }
     }
   }
