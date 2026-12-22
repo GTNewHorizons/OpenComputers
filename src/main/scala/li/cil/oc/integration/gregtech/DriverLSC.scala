@@ -48,8 +48,5 @@ object DriverLSC extends SidedBlock {
 
     @Callback(doc = "function():number -- Returns passive energy loss in EU per tick, including maintenance penalties.")
     def getPassiveDischargeAmount(context: Context, args: Arguments): Array[AnyRef] = result(tileEntity.getPassiveDischargeAmount)
-
-    @Callback(doc = "function():number -- Returns the number of maintenance problems.")
-    def getMaintenanceProblems(context: Context, args: Arguments): Array[AnyRef] = result(tileEntity.getIdealStatus - tileEntity.getRepairStatus)
   }
 }
