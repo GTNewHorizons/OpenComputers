@@ -1,11 +1,16 @@
 package li.cil.oc.server.component
 
+import java.io.BufferedInputStream
+import java.io.ByteArrayInputStream
+import java.io.DataInputStream
 import java.security._
 import java.security.interfaces.ECPublicKey
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
 import java.util
 import java.util.zip.DeflaterOutputStream
+import java.util.zip.GZIPInputStream
+import java.util.zip.Inflater
 import java.util.zip.InflaterOutputStream
 import javax.crypto.Cipher
 import javax.crypto.KeyAgreement
@@ -25,8 +30,9 @@ import li.cil.oc.api.machine.Context
 import li.cil.oc.api.network.Visibility
 import li.cil.oc.api.prefab
 import li.cil.oc.integration.vanilla.ConverterNBT
-import net.minecraft.nbt.{JsonToNBT, NBTTagCompound}
+import net.minecraft.nbt.{CompressedStreamTools, JsonToNBT, NBTSizeTracker, NBTTagCompound}
 import org.apache.commons.codec.binary.Base64
+import org.apache.commons.io.input.BoundedInputStream
 import org.apache.commons.io.output.ByteArrayOutputStream
 
 import scala.collection.convert.WrapAsJava._
@@ -119,10 +125,20 @@ object DataCard {
     @Callback(direct = true, limit = 4, doc = """function(data:string):string -- Applies inflate decompression to the data.""")
     def inflate(context: Context, args: Arguments): Array[AnyRef] = {
       val data = complexCost(context, args)
-      val baos = new ByteArrayOutputStream(512)
-      val inos = new InflaterOutputStream(baos)
-      inos.write(data)
-      inos.finish()
+      val limit = Settings.get.dataCardHardLimit
+      val baos = new ByteArrayOutputStream(512) {
+        override def write(b: Array[Byte], off: Int, len: Int): Unit = {
+          if (size + len > limit) throw new IllegalArgumentException("data size limit exceeded")
+          super.write(b, off, len)
+        }
+      }
+      val inflater = new Inflater()
+      try {
+        val inos = new InflaterOutputStream(baos, inflater)
+        inos.write(data)
+        inos.finish()
+      }
+      finally inflater.end()
       result(baos.toByteArray)
     }
 
@@ -147,8 +163,7 @@ object DataCard {
     @Callback(direct = true, limit = 32, doc = """function(data:string):table -- Decode gzipped binary NBT data. Return NBT data as table.""")
     def decodeNBT(context: Context, args: Arguments): Array[AnyRef] = {
       val data = complexCost(context, args)
-      val nbt = net.minecraft.nbt.CompressedStreamTools.func_152457_a(data, net.minecraft.nbt.NBTSizeTracker.field_152451_a)
-      result(ConverterNBT.convertWithType(nbt))
+      result(ConverterNBT.convertWithType(readCompressedNBT(data)))
     }
 
     @Callback(direct = true, limit = 32, doc = """function(nbt:table):string -- Encode a table into gzipped binary NBT data. Returns the binary data as a string.""")
@@ -163,8 +178,14 @@ object DataCard {
     @Callback(direct = true, limit = 32, doc = """function(data:string):string -- Decodes gzipped binary NBT data into an SNBT string.""")
     def decodeNBTStr(context: Context, args: Arguments): Array[AnyRef] = {
       val data = complexCost(context, args)
-      val nbt = net.minecraft.nbt.CompressedStreamTools.func_152457_a(data, net.minecraft.nbt.NBTSizeTracker.field_152451_a)
-      result(nbt.toString)
+      result(readCompressedNBT(data).toString)
+    }
+
+    private def readCompressedNBT(data: Array[Byte]): NBTTagCompound = {
+      val gzip = new GZIPInputStream(new ByteArrayInputStream(data))
+      val stream = new DataInputStream(new BufferedInputStream(new BoundedInputStream(gzip, Settings.get.dataCardHardLimit)))
+      try CompressedStreamTools.func_152456_a(stream, NBTSizeTracker.field_152451_a)
+      finally stream.close()
     }
 
     @Callback(direct = true, limit = 32, doc = """function(nbt:string):string -- Encodes an SNBT string into gzipped binary NBT data.""")
