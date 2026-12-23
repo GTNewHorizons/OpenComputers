@@ -85,7 +85,7 @@ object ExtendedNBT {
       case value: Double => value
       case value: Array[Byte] => value
       case value: Array[Int] => value
-      case value: String => value
+      case value: String => limitString(value)
       case value: ItemStack => value
       case value: Map[String, _] => mapToNbtRecursively(value)
       case value: Iterable[_] =>
@@ -108,10 +108,12 @@ object ExtendedNBT {
     }
 
     val nbt = new NBTTagCompound
-    map.foreach { case (key, value) =>
-      val tag = valueToNbtRecursively(value)
-      if (tag != null)
-        nbt.setTag(key, tag);
+    map.foreach {
+      case (key, value: String) => nbt.setText(key, value)
+      case (key, value) =>
+        val tag = valueToNbtRecursively(value)
+        if (tag != null)
+          nbt.setTag(key, tag);
     }
     nbt
   }

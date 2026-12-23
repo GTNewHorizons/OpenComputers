@@ -58,6 +58,17 @@ class SavedTextTest extends FlatSpec {
     }
   }
 
+  "Item information" should "save with long text" in {
+    for (text <- Seq(long, longWide)) {
+      val nbt = mapToNbtRecursively(Map("label" -> "short", "lore" -> text, "oreNames" -> Array(text), "nested" -> Map("lore" -> text)))
+      saved(_.setTag("item", nbt))
+      nbt.getString("label") should be("short")
+      new String(nbt.getByteArray("lore"), "UTF-8") should be(text)
+      new String(nbt.getCompoundTag("nested").getByteArray("lore"), "UTF-8") should be(text)
+      nbt.getTagList("oreNames", 8).getStringTagAt(0) should be(limitString(text))
+    }
+  }
+
   "A network packet" should "save with a long destination" in {
     saved(new Network.Packet("source", long, 1, Array("data"), 5).save).getString("data0") should be("data")
   }
