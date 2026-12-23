@@ -14,6 +14,10 @@ import scala.language.reflectiveCalls
 import scala.reflect.ClassTag
 
 object ExtendedNBT {
+  // A string tag can hold 65535 bytes, and a char takes up to three of them.
+  final val MaxStringLength = 65535 / 3
+
+  def limitString(value: String): String = value.take(MaxStringLength)
 
   implicit def toNbt(value: Boolean): NBTTagByte = new NBTTagByte(if (value) 1 else 0)
 
@@ -270,6 +274,11 @@ object ExtendedNBT {
     }
 
     def setNewTagList(name: String, values: NBTBase*): NBTTagCompound = setNewTagList(name, values)
+
+    // Stores long text as bytes, Lua sees no difference.
+    def setText(name: String, value: String): Unit =
+      if (value.length > MaxStringLength) nbt.setByteArray(name, value.getBytes(Charsets.UTF_8))
+      else nbt.setString(name, value)
 
     def getDirection(name: String) = {
       nbt.getByte(name) match {
