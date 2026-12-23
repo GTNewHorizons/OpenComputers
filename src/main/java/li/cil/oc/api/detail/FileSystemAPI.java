@@ -50,7 +50,8 @@ public interface FileSystemAPI {
      * @param root     the name of the file system.
      * @param capacity the amount of space in bytes to allow being used.
      * @param buffered whether data should only be written to disk when saving.
-     * @return a file system wrapping the specified folder.
+     * @return a file system wrapping the specified folder, or <tt>null</tt>
+     *         if the folder is not inside the save folder or cannot be created.
      */
     FileSystem fromSaveDirectory(String root, long capacity, boolean buffered);
 

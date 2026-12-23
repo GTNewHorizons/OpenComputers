@@ -59,7 +59,8 @@ trait InputStreamFileSystem extends api.fs.FileSystem {
       val handle = handleNbt.getInteger("handle")
       val path = handleNbt.getString("path")
       val position = handleNbt.getLong("position")
-      openInputChannel(path) match {
+      // Unlike paths passed to open(), saved ones may be invalid or point to a missing file
+      (try openInputChannel(path) catch { case _: IOException => None }) match {
         case Some(channel) =>
           val fileHandle = new Handle(this, handle, path, channel)
           channel.position(position)
