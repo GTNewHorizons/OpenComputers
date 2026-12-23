@@ -156,7 +156,7 @@ object FileSystem extends api.detail.FileSystemAPI {
     else null
 
   override def asReadOnly(fileSystem: api.fs.FileSystem): api.fs.FileSystem =
-    if (fileSystem.isReadOnly) fileSystem
+    if (fileSystem == null || fileSystem.isReadOnly) fileSystem
     else {
       new ReadOnlyWrapper(fileSystem)
     }

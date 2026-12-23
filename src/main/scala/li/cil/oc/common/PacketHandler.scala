@@ -10,6 +10,7 @@ import li.cil.oc.Constants
 import li.cil.oc.OpenComputers
 import li.cil.oc.api
 import li.cil.oc.common.block.RobotAfterimage
+import li.cil.oc.util.LimitedNBT
 import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.item.ItemStack
@@ -26,7 +27,7 @@ abstract class PacketHandler {
   // Clients only compress the clipboard, which is sent in parts of at most one UTF string
   private final val maxInflatedSize = 128 * 1024
 
-  private final val maxServerNbtSize = 2 * 1024 * 1024
+  private final val maxServerNbtSize = 256 * 1024
 
   private def isServer(player: EntityPlayer) = player.isInstanceOf[EntityPlayerMP]
 
@@ -149,7 +150,8 @@ abstract class PacketHandler {
     def readNBT() = {
       val haveNbt = readBoolean()
       if (haveNbt) {
-        CompressedStreamTools.func_152456_a(this, if (isServer(player)) new NBTSizeTracker(maxServerNbtSize) else NBTSizeTracker.field_152451_a)
+        if (isServer(player)) LimitedNBT.read(this, maxServerNbtSize)
+        else CompressedStreamTools.func_152456_a(this, NBTSizeTracker.field_152451_a)
       }
       else null
     }
