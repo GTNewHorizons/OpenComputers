@@ -1105,7 +1105,7 @@ end
 local function udinvoke(f, data, ...)
   local args = table.pack(...)
   args = unwrapUserdata(args)
-  local result = table.pack(f(data, table.unpack(args)))
+  local result = table.pack(f(data, table.unpack(args, 1, args.n)))
   args = nil -- clear upvalue, avoids trying to persist it
   return processResult(result)
 end
@@ -1190,8 +1190,22 @@ function wrapUserdata(values)
     if type(value) == "table" then
       if not processed[value] then
         processed[value] = true
+        local keys
         for k, v in pairs(value) do
           value[k] = wrapRecursively(v)
+          if type(k) == "userdata" then
+            keys = keys or {}
+            keys[#keys + 1] = k
+          elseif type(k) == "table" then
+            wrapRecursively(k)
+          end
+        end
+        if keys then
+          for _, k in ipairs(keys) do
+            local v = value[k]
+            value[k] = nil
+            value[wrapSingleUserdata(k)] = v
+          end
         end
       end
     elseif type(value) == "userdata" then
@@ -1209,12 +1223,15 @@ function unwrapUserdata(values)
       return wrappedUserdata[value]
     end
     if type(value) == "table" then
-      if not processed[value] then
-        processed[value] = true
+      local copy = processed[value]
+      if not copy then
+        copy = {}
+        processed[value] = copy
         for k, v in pairs(value) do
-          value[k] = unwrapRecursively(v)
+          copy[k] = unwrapRecursively(v)
         end
       end
+      return copy
     end
     return value
   end
