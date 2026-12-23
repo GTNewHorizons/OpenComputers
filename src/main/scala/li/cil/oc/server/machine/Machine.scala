@@ -302,7 +302,8 @@ class Machine(val host: MachineHost) extends prefab.ManagedEnvironment with mach
   }
 
   override def crash(message: String) = {
-    this.message = Option(message)
+    // Gets sent as a chat message, too, which has a lower size limit than NBT.
+    this.message = Option(message).map(_.take(4096))
     state.synchronized {
       val result = stop()
       if (state.top == Machine.State.Stopping) {
@@ -858,7 +859,7 @@ class Machine(val host: MachineHost) extends prefab.ManagedEnvironment with mach
       val signalsNbt = new NBTTagList()
       for (s <- signals.iterator) {
         val signalNbt = new NBTTagCompound()
-        signalNbt.setString("name", s.name)
+        signalNbt.setString("name", limitString(s.name))
         signalNbt.setNewCompoundTag("args", args => {
           args.setInteger("length", s.args.length)
           s.args.zipWithIndex.foreach {
@@ -866,13 +867,13 @@ class Machine(val host: MachineHost) extends prefab.ManagedEnvironment with mach
             case (arg: java.lang.Boolean, i) => args.setByte("arg" + i, if (arg) 1 else 0)
             case (arg: java.lang.Long, i) => args.setLong("arg" + i, arg)
             case (arg: java.lang.Double, i) => args.setDouble("arg" + i, arg)
-            case (arg: String, i) => args.setString("arg" + i, arg)
+            case (arg: String, i) => args.setText("arg" + i, arg)
             case (arg: Array[Byte], i) => args.setByteArray("arg" + i, arg)
             case (arg: Map[_, _], i) =>
               val list = new NBTTagList()
               for ((key, value) <- arg) {
-                list.append(key.toString)
-                list.append(value.toString)
+                list.append(limitString(key.toString))
+                list.append(limitString(value.toString))
               }
               args.setTag("arg" + i, list)
             case (arg: NBTTagCompound, i) => args.setTag("arg" + i, arg)

@@ -17,6 +17,7 @@ import li.cil.oc.common.item.traits.FileSystemLike
 import li.cil.oc.integration.Mods
 import li.cil.oc.integration.computercraft.DriverComputerCraftMedia
 import li.cil.oc.server.component
+import li.cil.oc.util.ExtendedNBT
 import net.minecraft.item.ItemStack
 import net.minecraft.nbt.NBTTagCompound
 import net.minecraftforge.common.DimensionManager
@@ -54,6 +55,9 @@ object FileSystem extends api.detail.FileSystemAPI {
   def isValidFilename(name: String): Boolean = !name.exists(invalidChars.contains)
 
   def validatePath(path: String): String = {
+    if (path.length > ExtendedNBT.MaxStringLength) {
+      throw new java.io.IOException("path is too long")
+    }
     if (!isValidFilename(path)) {
       throw new java.io.IOException("path contains invalid characters")
     }

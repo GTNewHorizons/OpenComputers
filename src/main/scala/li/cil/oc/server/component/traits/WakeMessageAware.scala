@@ -6,6 +6,7 @@ import li.cil.oc.api.machine.Callback
 import li.cil.oc.api.machine.Context
 import li.cil.oc.api.network.{EnvironmentHost, Packet}
 import li.cil.oc.server.component._
+import li.cil.oc.util.ExtendedArguments._
 import net.minecraft.nbt.NBTTagCompound
 
 trait WakeMessageAware extends traits.NetworkAware {
@@ -24,7 +25,7 @@ trait WakeMessageAware extends traits.NetworkAware {
     if (args.optAny(0, null) == null)
       wakeMessage = None
     else
-      wakeMessage = Option(args.checkString(0))
+      wakeMessage = Option(args.checkSavedString(0))
     wakeMessageFuzzy = args.optBoolean(1, wakeMessageFuzzy)
 
     result(oldMessage.orNull, oldFuzzy)
