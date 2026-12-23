@@ -1105,7 +1105,7 @@ end
 local function udinvoke(f, data, ...)
   local args = table.pack(...)
   args = unwrapUserdata(args)
-  local result = table.pack(f(data, table.unpack(args)))
+  local result = table.pack(f(data, table.unpack(args, 1, args.n)))
   args = nil -- clear upvalue, avoids trying to persist it
   return processResult(result)
 end
