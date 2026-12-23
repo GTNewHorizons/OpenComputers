@@ -93,7 +93,10 @@ object InventoryUtils {
           stack.stackSize -= amount
           if (simulate) amount > 0
           else {
+            // Some inventories only return copies of their contents.
+            val isCopy = inventory.getStackInSlot(slot) ne existing
             existing.stackSize += amount
+            if (isCopy) inventory.setInventorySlotContents(slot, existing)
             inventory.markDirty()
             true
           }
@@ -150,15 +153,18 @@ object InventoryUtils {
 
     val maxStackSize = math.min(inventory.getInventoryStackLimit, stack.getMaxStackSize)
     val amount = stack.stackSize min limit min maxStackSize
-    val extracted = stack.splitStack(amount)
+    val extracted = stack.copy()
+    extracted.stackSize = amount
     consumer(extracted)
     val count = (amount - extracted.stackSize) max 0
-    stack.stackSize += extracted.stackSize
-    if (stack.stackSize == 0) {
-      inventory.setInventorySlotContents(slot, null)
-      inventory.markDirty()
-    }
-    else if (count > 0) {
+    if (count > 0) {
+      // Changing the stack isn't enough, some inventories only return copies of their contents.
+      val removed = Option(inventory.decrStackSize(slot, count)).fold(0)(_.stackSize)
+      if (removed < count) {
+        // Others don't implement decrStackSize.
+        stack.stackSize -= count - removed
+        if (stack.stackSize <= 0) inventory.setInventorySlotContents(slot, null)
+      }
       inventory.markDirty()
     }
     count
