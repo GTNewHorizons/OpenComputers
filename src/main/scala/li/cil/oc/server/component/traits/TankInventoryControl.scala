@@ -61,10 +61,9 @@ trait TankInventoryControl extends WorldAware with InventoryAware with TankAware
           else stack.getItem match {
             case from: IFluidContainerItem =>
               val transferred = withSingleItem(stack, single => {
-                val drained = from.drain(single, amount, false)
-                val filled = into.fill(drained, true)
-                if (filled > 0) from.drain(single, filled, true)
-                filled
+                // Some containers can only be emptied completely, so only add what was really taken out
+                val accepted = into.fill(from.drain(single, amount, false), false)
+                if (accepted > 0) into.fill(from.drain(single, accepted, true), true) else 0
               })
               if (transferred > 0) result(true, transferred)
               else result(Unit, "incompatible or no fluid")
