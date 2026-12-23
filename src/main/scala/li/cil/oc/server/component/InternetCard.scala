@@ -582,7 +582,11 @@ object InternetCard {
             // Same as HttpURLConnection: a redirected POST turns into a plain GET, unless it is a 307.
             // Sending a body with a GET makes it a POST, so ask the connection for the method.
             if (http.getRequestMethod == "POST" && code != 307) send(location, "GET", None, Map.empty, proxy, redirects + 1)
-            else send(location, requestMethod, body, requestHeaders, proxy, redirects + 1)
+            else {
+              // Also the same: credentials are only sent on to the same host and port.
+              val nextHeaders = if (isSameServer(target, location)) requestHeaders else requestHeaders.filterKeys(!isCredential(_))
+              send(location, requestMethod, body, nextHeaders, proxy, redirects + 1)
+            }
           case _ =>
             // TODO: This should allow accessing getErrorStream() for reading unsuccessful HTTP responses' output,
             // but this would be a breaking change for existing OC code.
@@ -593,6 +597,14 @@ object InternetCard {
             }
         }
       }
+
+      private def isSameServer(a: URL, b: URL) = {
+        def port(url: URL) = if (url.getPort != -1) url.getPort else url.getDefaultPort
+        a.getHost.equalsIgnoreCase(b.getHost) && port(a) == port(b)
+      }
+
+      private def isCredential(header: String) =
+        Seq("Authorization", "Cookie", "Cookie2").exists(_.equalsIgnoreCase(header))
 
       private def redirectTarget(http: HttpURLConnection, current: URL): Option[URL] = http.getResponseCode match {
         case 300 | 301 | 302 | 303 | 307 =>
