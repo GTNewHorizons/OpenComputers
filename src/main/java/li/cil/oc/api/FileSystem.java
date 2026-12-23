@@ -68,7 +68,8 @@ public final class FileSystem {
      * @param root     the name of the file system.
      * @param capacity the amount of space in bytes to allow being used.
      * @param buffered whether data should only be written to disk when saving.
-     * @return a file system wrapping the specified folder.
+     * @return a file system wrapping the specified folder, or <tt>null</tt>
+     *         if the folder is not inside the save folder or cannot be created.
      */
     public static li.cil.oc.api.fs.FileSystem fromSaveDirectory(
             final String root, final long capacity, final boolean buffered) {
@@ -83,7 +84,8 @@ public final class FileSystem {
      *
      * @param root     the name of the file system.
      * @param capacity the amount of space in bytes to allow being used.
-     * @return a file system wrapping the specified folder.
+     * @return a file system wrapping the specified folder, or <tt>null</tt>
+     *         if the folder is not inside the save folder or cannot be created.
      */
     public static li.cil.oc.api.fs.FileSystem fromSaveDirectory(final String root, final long capacity) {
         return fromSaveDirectory(root, capacity, true);
