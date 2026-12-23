@@ -1,15 +1,11 @@
 package li.cil.oc.server.component
 
-import java.io.BufferedInputStream
-import java.io.ByteArrayInputStream
-import java.io.DataInputStream
 import java.security._
 import java.security.interfaces.ECPublicKey
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
 import java.util
 import java.util.zip.DeflaterOutputStream
-import java.util.zip.GZIPInputStream
 import java.util.zip.Inflater
 import java.util.zip.InflaterOutputStream
 import javax.crypto.Cipher
@@ -30,9 +26,9 @@ import li.cil.oc.api.machine.Context
 import li.cil.oc.api.network.Visibility
 import li.cil.oc.api.prefab
 import li.cil.oc.integration.vanilla.ConverterNBT
-import net.minecraft.nbt.{CompressedStreamTools, JsonToNBT, NBTSizeTracker, NBTTagCompound}
+import li.cil.oc.util.LimitedNBT
+import net.minecraft.nbt.{JsonToNBT, NBTTagCompound}
 import org.apache.commons.codec.binary.Base64
-import org.apache.commons.io.input.BoundedInputStream
 import org.apache.commons.io.output.ByteArrayOutputStream
 
 import scala.collection.convert.WrapAsJava._
@@ -181,12 +177,8 @@ object DataCard {
       result(readCompressedNBT(data).toString)
     }
 
-    private def readCompressedNBT(data: Array[Byte]): NBTTagCompound = {
-      val gzip = new GZIPInputStream(new ByteArrayInputStream(data))
-      val stream = new DataInputStream(new BufferedInputStream(new BoundedInputStream(gzip, Settings.get.dataCardHardLimit)))
-      try CompressedStreamTools.func_152456_a(stream, NBTSizeTracker.field_152451_a)
-      finally stream.close()
-    }
+    private def readCompressedNBT(data: Array[Byte]): NBTTagCompound =
+      LimitedNBT.readCompressed(data, Settings.get.dataCardHardLimit)
 
     @Callback(direct = true, limit = 32, doc = """function(nbt:string):string -- Encodes an SNBT string into gzipped binary NBT data.""")
     def encodeNBTStr(context: Context, args: Arguments): Array[AnyRef] = JsonToNBT.func_150315_a(args.checkString(0)) match {
