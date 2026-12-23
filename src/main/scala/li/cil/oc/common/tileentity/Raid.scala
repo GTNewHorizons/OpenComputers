@@ -12,6 +12,7 @@ import li.cil.oc.api.network.Analyzable
 import li.cil.oc.api.network.Visibility
 import li.cil.oc.common.item.data.DriveData
 import li.cil.oc.common.Slot
+import li.cil.oc.integration.opencomputers.DriverFileSystem
 import li.cil.oc.server.component.FileSystem
 import li.cil.oc.server.{PacketSender => ServerPacketSender}
 import li.cil.oc.util.ExtendedNBT._
@@ -77,7 +78,12 @@ class Raid extends traits.Environment with traits.Inventory with traits.Rotatabl
     }
   }
 
-  def tryCreateRaid(id: String) {
+  def loadRaid(nbt: NBTTagCompound) {
+    tryCreateRaid(DriverFileSystem.addressFromTag(nbt))
+    filesystem.foreach(_.load(nbt))
+  }
+
+  private def tryCreateRaid(id: String) {
     if (items.count(_.isDefined) == items.length && filesystem.fold(true)(fs => fs.node == null || fs.node.address != id)) {
       filesystem.foreach(fs => if (fs.node != null) fs.node.remove())
       items.foreach(fs => fs match {
@@ -125,9 +131,7 @@ class Raid extends traits.Environment with traits.Inventory with traits.Rotatabl
   override def readFromNBTForServer(nbt: NBTTagCompound) {
     super.readFromNBTForServer(nbt)
     if (nbt.hasKey(Settings.namespace + "fs")) {
-      val tag = nbt.getCompoundTag(Settings.namespace + "fs")
-      tryCreateRaid(tag.getCompoundTag("node").getString("address"))
-      filesystem.foreach(fs => fs.load(tag))
+      loadRaid(nbt.getCompoundTag(Settings.namespace + "fs"))
     }
     label.load(nbt)
   }
