@@ -2,11 +2,9 @@ package li.cil.oc.server.component
 
 import com.google.common.net.InetAddresses
 
-import java.io.BufferedWriter
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
-import java.io.OutputStreamWriter
 import java.net._
 import java.nio.ByteBuffer
 import java.nio.channels.SelectionKey
@@ -545,11 +543,14 @@ object InternetCard {
           requestHeaders.foreach(Function.tupled(http.setRequestProperty))
           val timeout = Settings.get.httpTimeout
           http.setReadTimeout(if (timeout == 0 && post.isEmpty) DefaultReadTimeout else timeout)
-          if (body.isDefined) {
-            val out = new BufferedWriter(new OutputStreamWriter(http.getOutputStream))
-            out.write(body.get)
+          body.foreach(data => {
+            val bytes = data.getBytes
+            // With a fixed length Java doesn't silently send the body a second time if the connection breaks
+            http.setFixedLengthStreamingMode(bytes.length)
+            val out = http.getOutputStream
+            out.write(bytes)
             out.close()
-          }
+          })
 
           // Finish the connection. Call getInputStream a second time below to re-throw any exception.
           // This avoids getResponseCode() waiting for the connection to end in the synchronized block.
@@ -558,6 +559,9 @@ object InternetCard {
           } catch {
             case _: Exception =>
           }
+
+          // Java may have looked up the host again to retry, so make sure the response is from an allowed address
+          checkLists(InetAddress.getByName(target.getHost), target.getHost)
 
           val redirect = redirectTarget(http, target)
           if (redirect.isEmpty) {
@@ -591,6 +595,10 @@ object InternetCard {
             // TODO: This should allow accessing getErrorStream() for reading unsuccessful HTTP responses' output,
             // but this would be a breaking change for existing OC code.
             try http.getInputStream catch {
+              case e: HttpRetryException =>
+                http.disconnect()
+                // Thrown for a 401 if there's a body, use the message of all other errors
+                throw new IOException(s"Server returned HTTP response code: ${e.responseCode} for URL: $target")
               case t: Throwable =>
                 http.disconnect()
                 throw t

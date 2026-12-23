@@ -32,7 +32,7 @@ object DriverLootDisk extends Item {
       val savePath = new io.File(DimensionManager.getCurrentSaveRootDirectory, Settings.savePath + lootPath)
       val fs =
         if (savePath.exists && savePath.isDirectory) {
-          api.FileSystem.fromSaveDirectory(lootPath, 0, false)
+          api.FileSystem.asReadOnly(api.FileSystem.fromSaveDirectory(lootPath, 0, false))
         }
         else {
           api.FileSystem.fromClass(OpenComputers.getClass, Settings.resourceDomain, lootPath)

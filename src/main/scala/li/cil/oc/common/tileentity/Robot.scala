@@ -30,6 +30,7 @@ import li.cil.oc.util.BlockPosition
 import li.cil.oc.util.ExtendedNBT._
 import li.cil.oc.util.ExtendedWorld._
 import li.cil.oc.util.InventoryUtils
+import li.cil.oc.util.PlayerUtils
 import net.minecraft.block.Block
 import net.minecraft.block.BlockLiquid
 import net.minecraft.client.Minecraft
@@ -396,7 +397,7 @@ class Robot extends traits.Computer with traits.PowerInformation with IFluidHand
 
     bot.load(nbt.getCompoundTag(Settings.namespace + "robot"))
     if (nbt.hasKey(Settings.namespace + "owner")) {
-      ownerName = nbt.getString(Settings.namespace + "owner")
+      ownerName = PlayerUtils.cleanName(nbt.getString(Settings.namespace + "owner"))
     }
     if (nbt.hasKey(Settings.namespace + "ownerUuid")) {
       ownerUUID = UUID.fromString(nbt.getString(Settings.namespace + "ownerUuid"))

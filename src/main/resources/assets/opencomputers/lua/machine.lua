@@ -1227,7 +1227,8 @@ function unwrapUserdata(values)
       if not copy then
         copy = {}
         processed[value] = copy
-        for k, v in pairs(value) do
+        -- Not pairs, that would run the __pairs of the caller outside of the timeout.
+        for k, v in next, value do
           copy[k] = unwrapRecursively(v)
         end
       end
