@@ -171,6 +171,7 @@ class UpgradeAE(val host: EnvironmentHost, val tier: Int) extends ManagedEnviron
     val inv = getItemInventory
     if (stack == null || inv == null) return Array(0.underlying)
     val amount = Math.min(args.optInteger(0, 64), stack.stackSize)
+    if (amount <= 0) return Array(0.underlying)
     val stack2 = stack.copy
     stack2.stackSize = amount
     val notInjected = inv.injectItems(
@@ -230,7 +231,9 @@ Example: {name = "minecraft:bucket", size = 1} OR {id = 1}
       return result(0)
     val inSlot = currentStackOpt.map(_.stackSize).getOrElse(0)
     val maxSize = currentStackOpt.map(_.getMaxStackSize).getOrElse(64)
-    aestack.setStackSize(Math.min(setStack.stackSize, maxSize - inSlot))
+    val amount = Math.min(setStack.stackSize, maxSize - inSlot)
+    if (amount <= 0) return result(0)
+    aestack.setStackSize(amount)
     val extracted = inv.extractItems(
       aestack,
       Actionable.MODULATE,
@@ -254,6 +257,7 @@ Example: {name = "minecraft:bucket", size = 1} OR {id = 1}
       return Array(0.underlying)
     val amount =
       Math.min(args.optInteger(0, tank.getCapacity), tank.getFluidAmount)
+    if (amount <= 0) return Array(0.underlying)
     val fluid = tank.getFluid
     val fluid2 = fluid.copy
     fluid2.amount = amount
@@ -304,7 +308,7 @@ Example: {name = "water", size = 1000} OR {id = 1}
     }
     if (aefluid == null) return result(0)
     val amount = tank.fill(aefluid.getFluidStack, false)
-    if (amount == 0) return result(0)
+    if (amount <= 0) return result(0)
     aefluid.setStackSize(amount)
     val extracted = inv.extractItems(
       aefluid,

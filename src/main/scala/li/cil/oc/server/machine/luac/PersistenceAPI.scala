@@ -115,6 +115,12 @@ class PersistenceAPI(owner: NativeLuaArchitecture) extends NativeLuaAPI(owner) {
     lua.pushBoolean(Settings.get.debugPersistence)
     lua.call(2, 0)
 
+    // Keep saving and loading within the native stack of the server thread
+    lua.getField(-1, "settings")
+    lua.pushString("maxrec")
+    lua.pushInteger(2000)
+    lua.call(2, 0)
+
     lua.pop(1)
   }
 
