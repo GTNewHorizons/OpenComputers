@@ -74,7 +74,7 @@ class SavedTextTest extends FlatSpec {
   }
 
   it should "keep its destination" in {
-    for (destination <- Seq("target", null)) {
+    for (destination <- Seq("target", "", null)) {
       val packet = new Network.Packet("source", destination, 1, Array("data"), 5)
       Network.newPacket(saved(packet.save)).destination should be(destination)
     }

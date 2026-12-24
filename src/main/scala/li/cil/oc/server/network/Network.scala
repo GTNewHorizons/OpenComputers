@@ -754,7 +754,7 @@ object Network extends api.detail.NetworkAPI {
 
     override def save(nbt: NBTTagCompound) {
       nbt.setString("source", source)
-      if (destination != null && !destination.isEmpty) {
+      if (destination != null) {
         nbt.setString("dest", limitString(destination))
       }
       nbt.setInteger("port", port)
