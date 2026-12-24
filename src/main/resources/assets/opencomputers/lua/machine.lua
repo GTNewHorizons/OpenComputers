@@ -728,6 +728,38 @@ local function sgc(self)
   end
 end
 
+-- Tables that got another metatable and their new metatables. They are kept
+-- until the garbage collector has finished its current cycle, which is when
+-- the entry in the weak table goes away.
+local replaced, replacedCount = {}, 0
+local currentCycle = setmetatable({}, {__mode="v"})
+
+local function replaceMetatable(t, mt)
+  -- Has to stay in a local variable until the metatable is set.
+  local cycle
+  if type(t) == "table" and (debug.getmetatable(t) ~= nil or replaced[t]) then
+    cycle = currentCycle[1]
+    if cycle ~= nil and replacedCount >= 100 then
+      cycle = nil
+      collectgarbage()
+      cycle = currentCycle[1]
+    end
+    if cycle == nil then
+      replaced, replacedCount = {}, 0
+      cycle = {}
+      currentCycle[1] = cycle
+    end
+    for _, kept in pairs({t, mt}) do
+      if type(kept) == "table" and not replaced[kept] then
+        replaced[kept] = true
+        replacedCount = replacedCount + 1
+      end
+    end
+  end
+  setmetatable(t, mt)
+  return t
+end
+
 --[[ This is the global environment we make available to userland programs. ]]
 -- You'll notice that we do a lot of wrapping of native functions and adding
 -- parameter checks in those wrappers. This is to avoid errors from the host
@@ -775,7 +807,7 @@ sandbox = {
   select = select,
   setmetatable = function(t, mt)
     if type(mt) ~= "table" then
-      return setmetatable(t, mt)
+      return replaceMetatable(t, mt)
     end
     if rawget(mt, "__gc") ~= nil then -- If __gc is set to ANYTHING not `nil`, we're gonna have issues
       -- Garbage collector callbacks apparently can't be sandboxed after
@@ -798,13 +830,13 @@ sandbox = {
         -- Don't allow marking for finalization, but use the raw metatable.
         local gc = rawget(mt, "__gc")
         rawset(mt, "__gc", nil) -- remove __gc
-        local ret = table.pack(pcall(setmetatable, t, mt))
+        local ret = table.pack(pcall(replaceMetatable, t, mt))
         rawset(mt, "__gc", gc) -- restore __gc
         if not ret[1] then error(ret[2], 0) end
         return table.unpack(ret, 2, ret.n)
       end
     end
-    return setmetatable(t, mt)
+    return replaceMetatable(t, mt)
   end,
   tonumber = tonumber,
   tostring = tostring,
