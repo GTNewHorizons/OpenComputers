@@ -21,16 +21,18 @@ object DriverExtremeAutocrafter  extends DriverSidedTileEntity {
   final class Environment(val tile: TileEntityExtremeAutoCrafter) extends ManagedTileEntityEnvironment[TileEntityExtremeAutoCrafter](tile, "extreme_autocrafter") {
     @Callback(doc = "function(slot:number, database:string, database_slot:number):boolean -- Set the ghost item at the specified slot. Item should be in database.")
     def setGhostItem(context: Context, args: Arguments): Array[AnyRef] = {
-      val slot = args.checkInteger(0)
-      if (slot > 80) throw new IllegalArgumentException("Slot number should be from 0 to 80 (inclusive)")
-      tile.setInventorySlotContents(slot + 81, getStack(args))
+      tile.setInventorySlotContents(checkGhostSlot(args), getStack(args))
       result(true)
     }
     @Callback(doc = "function(slot:number):table -- Returns the ghost item at the specified slot.")
     def getGhostItem(context: Context, args: Arguments): Array[AnyRef] = {
+      result(tile.getStackInSlot(checkGhostSlot(args)))
+    }
+    // The ghost slots follow the 81 input slots in the inventory
+    private def checkGhostSlot(args: Arguments): Int = {
       val slot = args.checkInteger(0)
-      if (slot > 80) throw new IllegalArgumentException("Slot number should be from 0 to 80 (inclusive)")
-      result(tile.getStackInSlot(slot + 81))
+      if (slot < 0 || slot > 80) throw new IllegalArgumentException("Slot number should be from 0 to 80 (inclusive)")
+      slot + 81
     }
     private def getStack(args: Arguments) =
       if (args.count > 1) {

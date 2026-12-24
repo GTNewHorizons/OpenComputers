@@ -4,6 +4,7 @@ import cpw.mods.fml.common.registry.GameData
 import li.cil.oc.{Settings, api}
 import li.cil.oc.integration.util.MapUtils.MapWrapper
 import li.cil.oc.util.ExtendedNBT._
+import li.cil.oc.util.LimitedNBT
 import net.minecraft.enchantment.{Enchantment, EnchantmentHelper}
 import net.minecraft.item.{Item, ItemStack}
 import net.minecraft.nbt.{CompressedStreamTools, JsonToNBT, NBTTagCompound, NBTTagString}
@@ -78,8 +79,7 @@ object ConverterItemStack extends api.driver.Converter {
     val stack = new ItemStack(item, amount, damage)
     if (Settings.get.allowItemStackNBTTags) {
       args.getBytes("tag").foreach { tag =>
-        val nbtBase = CompressedStreamTools.func_152457_a(tag, net.minecraft.nbt.NBTSizeTracker.field_152451_a)
-        stack.setTagCompound(nbtBase)
+        stack.setTagCompound(LimitedNBT.readCompressed(tag, LimitedNBT.MAX_ITEM_TAG_SIZE))
       }
     }
     stack

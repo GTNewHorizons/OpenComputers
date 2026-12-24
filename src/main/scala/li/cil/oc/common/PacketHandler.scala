@@ -10,17 +10,27 @@ import li.cil.oc.Constants
 import li.cil.oc.OpenComputers
 import li.cil.oc.api
 import li.cil.oc.common.block.RobotAfterimage
+import li.cil.oc.util.LimitedNBT
 import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.item.ItemStack
 import net.minecraft.nbt.CompressedStreamTools
+import net.minecraft.nbt.NBTSizeTracker
 import net.minecraft.world.World
 import net.minecraftforge.common.util.ForgeDirection
+import org.apache.commons.io.input.BoundedInputStream
 
 import scala.reflect.ClassTag
 import scala.reflect.classTag
 
 abstract class PacketHandler {
+  // Clients only compress the clipboard, which is sent in parts of at most one UTF string
+  private final val maxInflatedSize = 128 * 1024
+
+  private final val maxServerNbtSize = 256 * 1024
+
+  private def isServer(player: EntityPlayer) = player.isInstanceOf[EntityPlayerMP]
+
   /** Top level dispatcher based on packet type. */
   protected def onPacketData(data: ByteBuf, player: EntityPlayer) {
     // Don't crash on badly formatted packets (may have been altered by a
@@ -29,7 +39,10 @@ abstract class PacketHandler {
     var stream: InputStream = null
     try {
       stream = new ByteBufInputStream(data)
-      if (stream.read() != 0) stream = new InflaterInputStream(stream)
+      if (stream.read() != 0) {
+        stream = new InflaterInputStream(stream)
+        if (isServer(player)) stream = new BoundedInputStream(stream, maxInflatedSize)
+      }
       val packetParser = new PacketParser(stream, player)
       dispatch(packetParser)
 
@@ -137,7 +150,8 @@ abstract class PacketHandler {
     def readNBT() = {
       val haveNbt = readBoolean()
       if (haveNbt) {
-        CompressedStreamTools.read(this)
+        if (isServer(player)) LimitedNBT.read(this, maxServerNbtSize)
+        else CompressedStreamTools.func_152456_a(this, NBTSizeTracker.field_152451_a)
       }
       else null
     }

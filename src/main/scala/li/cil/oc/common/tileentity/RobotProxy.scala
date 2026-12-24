@@ -11,6 +11,7 @@ import li.cil.oc.api.machine.Context
 import li.cil.oc.api.network._
 import li.cil.oc.integration.Mods
 import li.cil.oc.server.{PacketSender => ServerPacketSender}
+import li.cil.oc.util.ExtendedArguments._
 import mods.immibis.redlogic.api.wiring.IWire
 import net.minecraft.entity.Entity
 import net.minecraft.entity.player.EntityPlayer
@@ -96,7 +97,7 @@ class RobotProxy(val robot: Robot) extends traits.Computer with traits.PowerInfo
   @Callback(doc = "function(name: string):string -- Sets a new name and returns the old name. Robot must not be running")
   def setName(context: Context, args: Arguments): Array[AnyRef] = {
     val oldName = robot.name
-    val newName: String = args.checkString(0)
+    val newName: String = args.checkSavedString(0)
     if (machine.isRunning) return result(Unit, "is running")
     setName(newName)
     ServerPacketSender.sendRobotNameChange(robot)

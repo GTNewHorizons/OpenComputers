@@ -55,6 +55,15 @@ object LuaStateFactory {
     stack
   }
 
+  private object OpaqueReflector extends jnlua.JavaReflector {
+    private val default = jnlua.DefaultJavaReflector.getInstance
+
+    override def getMetamethod(metamethod: jnlua.JavaReflector.Metamethod): jnlua.JavaFunction = metamethod match {
+      case jnlua.JavaReflector.Metamethod.EQ | jnlua.JavaReflector.Metamethod.TOSTRING => default.getMetamethod(metamethod)
+      case _ => null
+    }
+  }
+
   object Lua52 extends LuaStateFactory {
     override def version: String = "52"
 
@@ -354,6 +363,8 @@ abstract class LuaStateFactory {
         else create()
       }
       try {
+        state.setJavaReflector(LuaStateFactory.OpaqueReflector)
+
         // Load all libraries.
         openLibs(state)
 
@@ -422,6 +433,9 @@ abstract class LuaStateFactory {
 
         // Pop the math table.
         state.pop(1)
+
+        state.load(classOf[Machine].getResourceAsStream(Settings.scriptPath + "setup.lua"), "=setup", "t")
+        state.call(0, 0)
 
         return Some(state)
       }

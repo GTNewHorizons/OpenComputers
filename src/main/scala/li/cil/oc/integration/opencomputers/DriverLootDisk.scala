@@ -7,7 +7,9 @@ import li.cil.oc.OpenComputers
 import li.cil.oc.Settings
 import li.cil.oc.api
 import li.cil.oc.api.network.EnvironmentHost
+import li.cil.oc.api.network.ManagedEnvironment
 import li.cil.oc.common.Slot
+import li.cil.oc.server.fs.FileSystem
 import net.minecraft.item.ItemStack
 import net.minecraftforge.common.DimensionManager
 
@@ -18,13 +20,19 @@ object DriverLootDisk extends Item {
   override def worksWith(stack: ItemStack) =
     isOneOf(stack, api.Items.get(Constants.ItemName.LootDisk))
 
-  override def createEnvironment(stack: ItemStack, host: EnvironmentHost) =
+  override def createEnvironment(stack: ItemStack, host: EnvironmentHost): ManagedEnvironment =
     if (!host.world.isRemote && stack.hasTagCompound) {
-      val lootPath = "loot/" + stack.getTagCompound.getString(Settings.namespace + "lootPath")
+      val lootName = stack.getTagCompound.getString(Settings.namespace + "lootPath")
+      // Validated without the prefix, as the path must not leave the loot folder
+      val lootPath = "loot/" + (try FileSystem.validatePath(lootName) catch {
+        case e: io.IOException =>
+          OpenComputers.log.warn(s"Invalid loot disk path '$lootName'.", e)
+          return null
+      })
       val savePath = new io.File(DimensionManager.getCurrentSaveRootDirectory, Settings.savePath + lootPath)
       val fs =
         if (savePath.exists && savePath.isDirectory) {
-          api.FileSystem.fromSaveDirectory(lootPath, 0, false)
+          api.FileSystem.asReadOnly(api.FileSystem.fromSaveDirectory(lootPath, 0, false))
         }
         else {
           api.FileSystem.fromClass(OpenComputers.getClass, Settings.resourceDomain, lootPath)

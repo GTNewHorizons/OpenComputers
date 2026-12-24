@@ -30,6 +30,7 @@ import li.cil.oc.util.BlockPosition
 import li.cil.oc.util.ExtendedNBT._
 import li.cil.oc.util.ExtendedWorld._
 import li.cil.oc.util.InventoryUtils
+import li.cil.oc.util.PlayerUtils
 import net.minecraft.block.Block
 import net.minecraft.block.material.Material
 import net.minecraft.entity.Entity
@@ -583,7 +584,7 @@ class Drone(val world: World) extends Entity(world) with MachineHost with intern
     statusText = nbt.getString("statusText")
     lightColor = nbt.getInteger("lightColor")
     if (nbt.hasKey("owner")) {
-      ownerName = nbt.getString("owner")
+      ownerName = PlayerUtils.cleanName(nbt.getString("owner"))
     }
     if (nbt.hasKey("ownerUuid")) {
       ownerUUID = UUID.fromString(nbt.getString("ownerUuid"))
