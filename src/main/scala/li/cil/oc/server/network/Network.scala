@@ -17,6 +17,8 @@ import li.cil.oc.integration.Mods
 import li.cil.oc.integration.fmp.CablePart
 import li.cil.oc.server.network.{Node => MutableNode}
 import li.cil.oc.util.Color
+import li.cil.oc.util.ExtendedNBT.extendNBTTagCompound
+import li.cil.oc.util.ExtendedNBT.limitString
 import li.cil.oc.util.SideTracker
 import net.minecraft.nbt._
 import net.minecraft.tileentity.TileEntity
@@ -592,8 +594,8 @@ object Network extends api.detail.NetworkAPI {
   override def newPacket(nbt: NBTTagCompound) = {
     val source = nbt.getString("source")
     val destination =
-      if (nbt.hasKey("dest")) null
-      else nbt.getString("dest")
+      if (nbt.hasKey("dest")) nbt.getString("dest")
+      else null
     val port = nbt.getInteger("port")
     val ttl = nbt.getInteger("ttl")
     val data = (for (i <- 0 until nbt.getInteger("dataLength")) yield {
@@ -752,8 +754,8 @@ object Network extends api.detail.NetworkAPI {
 
     override def save(nbt: NBTTagCompound) {
       nbt.setString("source", source)
-      if (destination != null && !destination.isEmpty) {
-        nbt.setString("dest", destination)
+      if (destination != null) {
+        nbt.setString("dest", limitString(destination))
       }
       nbt.setInteger("port", port)
       nbt.setInteger("ttl", ttl)
@@ -767,7 +769,7 @@ object Network extends api.detail.NetworkAPI {
         case value: java.lang.Long => nbt.setLong("data" + i, value)
         case value: java.lang.Float => nbt.setFloat("data" + i, value)
         case value: java.lang.Double => nbt.setDouble("data" + i, value)
-        case value: java.lang.String => nbt.setString("data" + i, value)
+        case value: java.lang.String => nbt.setText("data" + i, value)
         case value: Array[Byte] => nbt.setByteArray("data" + i, value)
         case value => OpenComputers.log.warn("Unexpected type while saving network packet: " + value.getClass.getName)
       }
