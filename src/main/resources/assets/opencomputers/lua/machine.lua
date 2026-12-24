@@ -1000,6 +1000,13 @@ sandbox = {
 
   debug = {
     getinfo = function(...)
+      -- Lua 5.4 refuses this option, older versions expect the caller to do it
+      for i = 1, select("#", ...) do
+        local arg = select(i, ...)
+        if type(arg) == "string" and string.sub(arg, 1, 1) == ">" then
+          error("bad argument to 'getinfo' (invalid option '>')", 2)
+        end
+      end
       local result = debug.getinfo(...)
       if result then
         -- Only make primitive information available in the sandbox.
