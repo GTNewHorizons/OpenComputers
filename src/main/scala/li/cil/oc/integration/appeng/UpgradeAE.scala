@@ -241,7 +241,8 @@ Example: {name = "minecraft:bucket", size = 1} OR {id = 1}
     )
     if (extracted == null) return result(0)
     val ext = extracted.getStackSize.toInt
-    setStack.stackSize = inSlot + ext
+    // The network may have taken items from this slot
+    setStack.stackSize = Option(invRobot.getStackInSlot(agent.selectedSlot)).map(_.stackSize).getOrElse(0) + ext
     invRobot.setInventorySlotContents(agent.selectedSlot, setStack)
     result(ext)
   }
