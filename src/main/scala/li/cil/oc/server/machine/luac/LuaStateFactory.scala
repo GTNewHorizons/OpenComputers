@@ -423,6 +423,9 @@ abstract class LuaStateFactory {
         // Pop the math table.
         state.pop(1)
 
+        state.load(classOf[Machine].getResourceAsStream(Settings.scriptPath + "setup.lua"), "=setup", "t")
+        state.call(0, 0)
+
         return Some(state)
       }
       catch {
