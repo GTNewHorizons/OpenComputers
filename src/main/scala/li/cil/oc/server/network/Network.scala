@@ -594,8 +594,8 @@ object Network extends api.detail.NetworkAPI {
   override def newPacket(nbt: NBTTagCompound) = {
     val source = nbt.getString("source")
     val destination =
-      if (nbt.hasKey("dest")) null
-      else nbt.getString("dest")
+      if (nbt.hasKey("dest")) nbt.getString("dest")
+      else null
     val port = nbt.getInteger("port")
     val ttl = nbt.getInteger("ttl")
     val data = (for (i <- 0 until nbt.getInteger("dataLength")) yield {
@@ -754,7 +754,7 @@ object Network extends api.detail.NetworkAPI {
 
     override def save(nbt: NBTTagCompound) {
       nbt.setString("source", source)
-      if (destination != null && !destination.isEmpty) {
+      if (destination != null) {
         nbt.setString("dest", limitString(destination))
       }
       nbt.setInteger("port", port)
