@@ -53,7 +53,7 @@ final public class DriverDTPF extends DriverSidedTileEntity {
       return 10;
     }
 
-    @Callback(doc = "function():bool -- Returns whether this block has convergence enabled.")
+    @Callback(direct = true, doc = "function():bool -- Returns whether this block has convergence enabled.")
     public Object[] isConvergenceEnabled(Context context, Arguments args) {
       return new Object[] { tileEntity.getConvergenceStatus() };
     }
@@ -64,7 +64,7 @@ final public class DriverDTPF extends DriverSidedTileEntity {
       return null;
     }
 
-    @Callback(doc = "function():number -- Returns the catalyst tier this block uses when convergence is enabled.")
+    @Callback(direct = true, doc = "function():number -- Returns the catalyst tier this block uses when convergence is enabled.")
     public Object[] getConvergenceCatalystType(Context context, Arguments args) {
       return new Object[] { tileEntity.getCatalystTypeForRecipesWithoutCatalyst() };
     }
