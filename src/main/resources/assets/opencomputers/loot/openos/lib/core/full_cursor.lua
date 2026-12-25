@@ -2,6 +2,8 @@ local core_cursor = require("core/cursor")
 local unicode = require("unicode")
 local kb = require("keyboard")
 local tty = require("tty")
+local component = require("component")
+local keys = kb.keys
 
 core_cursor.horizontal = {}
 
@@ -56,6 +58,90 @@ function core_cursor.tab(cursor)
     cursor:update(-cursor.len)
     cursor:update(next, -tail)
   end
+end
+
+-- puts what the function returns into the clipboard of the player that just pressed ctrl+c or ctrl+x
+function core_cursor.copy(getText)
+  local _, copied, reason = pcall(function()
+    return component.invoke(tty.keyboard(), "setClipboard", getText())
+  end)
+  return copied == true, reason or copied
+end
+
+-- calls a function that draws, with the colors of selected text
+function core_cursor.highlight(draw)
+  local gpu = tty.gpu()
+  local fg, fgp = gpu.getForeground()
+  local bg, bgp = gpu.getBackground()
+  if gpu.getDepth() > 1 then
+    gpu.setBackground(0x3366CC)
+  else
+    gpu.setForeground(bg, bgp)
+    gpu.setBackground(fg, fgp)
+  end
+  draw()
+  gpu.setForeground(fg, fgp)
+  gpu.setBackground(bg, bgp)
+end
+
+-- handles input while text is selected, and input that might select some
+function core_cursor.select(cursor, name, char, code)
+  local key = name == "key_down"
+  local extend = name == "drag" or key and kb.isShiftDown() and core_cursor.selecting[code]
+  local mark, index = cursor.mark or cursor.index, cursor.index
+  local from, to = math.min(mark, index), math.max(mark, index)
+
+  local function draw()
+    local window, current = tty.window, cursor.index
+    local first = math.max(math.min(mark, current), cursor.vindex or 0) -- what is visible
+    cursor:move(first - current)
+    local x, y = window.x, window.y
+    cursor:echo(unicode.sub(cursor.data, first + 1, math.max(mark, current)))
+    window.x, window.y = x, y
+    cursor:move(current - first)
+  end
+
+  if key and kb.isAltDown() and char > 0 and char < 32 and code < keys.rshift and
+    code ~= keys.back and code ~= keys.tab and code ~= keys.enter then
+    return cursor:handle(name, char, code) -- either ctrl+alt+c, or sent for AltGr before the character it types
+  elseif key and (char == 3 or char == 24) then -- ctrl+c and ctrl+x
+    kb.pressedCodes[code] = nil -- or this would interrupt as well
+    if not core_cursor.copy(function() return unicode.sub(cursor.data, from + 1, to) end) or char == 3 then
+      return true
+    end
+  elseif not extend and name ~= "clipboard" and name ~= "touch" and (not key or char == 0 and code < keys.home) then
+    return cursor:handle(name, char, code) -- does nothing to the text, e.g. a modifier
+  end
+
+  cursor.cache = nil -- this stops tab completion
+  if cursor.mark then
+    cursor.mark = nil
+    draw()
+  end
+
+  if extend or key and char == 1 then
+    if extend then
+      cursor:handle(name, char, code)
+    else
+      mark = 0
+      cursor:move(cursor.len)
+    end
+    if mark ~= cursor.index then
+      cursor.mark = mark
+      if tty.gpu() then core_cursor.highlight(draw) end
+    end
+    return true
+  end
+
+  local erase = key and (char == 24 or code == keys.back or code == keys.delete)
+  if erase or name == "clipboard" or key and char >= 32 then
+    cursor:move(to - index)
+    cursor:update(from - to)
+  elseif key and not kb.isControlDown() and (code == keys.left or code == keys.right) then
+    cursor:move((code == keys.left and from or to) - index)
+    return true
+  end
+  return erase or cursor:handle(name, char, code)
 end
 
 function core_cursor.horizontal:scroll(num, final_index)

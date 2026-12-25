@@ -1,6 +1,7 @@
 package li.cil.oc.client
 
 import java.io.EOFException
+import java.nio.charset.StandardCharsets
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent
 import cpw.mods.fml.common.network.FMLNetworkEvent.ClientCustomPacketEvent
@@ -138,7 +139,9 @@ object PacketHandler extends CommonPacketHandler {
   }
 
   def onClipboard(p: PacketParser) {
-    GuiScreen.setClipboardString(p.readUTF())
+    val data = new Array[Byte](p.readInt())
+    p.readFully(data)
+    GuiScreen.setClipboardString(new String(data, StandardCharsets.UTF_8))
   }
 
   def onDropFile(p: PacketParser): Unit = {
@@ -601,6 +604,7 @@ object PacketHandler extends CommonPacketHandler {
           val maxHeight = nbt.getInteger("maxHeight")
           buffer.setMaximumResolution(maxWidth, maxHeight)
         }
+        localEcho(buffer).foreach(_.reset())
         buffer.data.load(nbt)
         if (nbt.hasKey("viewportWidth")) {
           val viewportWidth = nbt.getInteger("viewportWidth")
@@ -616,6 +620,8 @@ object PacketHandler extends CommonPacketHandler {
   def onTextBufferMulti(p: PacketParser) =
     ComponentTracker.get(p.player.worldObj, p.readUTF()) match {
       case Some(buffer: api.internal.TextBuffer) =>
+        val echo = localEcho(buffer)
+        echo.foreach(_.beforeUpdate())
         try while (true) {
           p.readPacketType() match {
             case PacketType.TextBufferMultiColorChange => onTextBufferMultiColorChange(p, buffer)
@@ -639,8 +645,17 @@ object PacketHandler extends CommonPacketHandler {
         catch {
           case ignored: EOFException => // No more commands.
         }
+        finally echo.foreach(_.afterUpdate())
       case _ => // Invalid packet.
     }
+
+  private def localEcho(buffer: api.internal.TextBuffer): Option[LocalEcho] = buffer match {
+    case buffer: component.TextBuffer => buffer.proxy match {
+      case proxy: component.TextBuffer.ClientProxy => Some(proxy.echo)
+      case _ => None
+    }
+    case _ => None
+  }
 
   def onTextBufferMultiColorChange(p: PacketParser, env: api.internal.TextBuffer) {
     env match {

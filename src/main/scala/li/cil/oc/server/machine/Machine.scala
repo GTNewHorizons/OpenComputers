@@ -648,8 +648,10 @@ class Machine(val host: MachineHost) extends prefab.ManagedEnvironment with mach
       case Array(name: String, args@_*) if message.name == "computer.signal" =>
         signal(name, Seq(message.source.address) ++ args: _*)
       case Array(player: EntityPlayer, name: String, args@_*) if message.name == "computer.checked_signal" =>
-        if (canInteract(player.getCommandSenderName))
-          signal(name, Seq(message.source.address) ++ args: _*)
+        if (canInteract(player.getCommandSenderName) && signal(name, Seq(message.source.address) ++ args: _*)) {
+          // Don't wait for the next tick to react to a player, to keep typing responsive.
+          state.synchronized(if (state.top == Machine.State.Sleeping) switchTo(Machine.State.Yielded))
+        }
       case _ =>
         if (message.name == "computer.start" && !isPaused) start()
         else if (message.name == "computer.stop") stop()

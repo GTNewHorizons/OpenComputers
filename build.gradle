@@ -15,3 +15,8 @@ dependencies {
 jar {
     from sourceSets.lwjgl3.output
 }
+
+// The released jar is made from this one, which does not include what is added to the one above.
+shadowJar {
+    from sourceSets.lwjgl3.output
+}

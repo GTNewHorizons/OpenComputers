@@ -17,6 +17,7 @@ import li.cil.oc.api.machine.Context
 import li.cil.oc.api.network.EnvironmentHost
 import li.cil.oc.api.network._
 import li.cil.oc.api.prefab
+import li.cil.oc.client.LocalEcho
 import li.cil.oc.client.renderer.TextBufferRenderCache
 import li.cil.oc.client.renderer.text.TextBufferRenderData
 import li.cil.oc.client.{ComponentTracker => ClientComponentTracker}
@@ -628,7 +629,15 @@ object TextBuffer {
       override def viewport: (Int, Int) = owner.viewport
     }
 
+    // Lazy because the owner creates its proxy before its data.
+    lazy val echo = new LocalEcho(owner.data, () => System.currentTimeMillis(), row => {
+      owner.relativeLitArea = -1
+      renderer.rows.fill(row, 1)
+      dirty = true
+    })
+
     override def render() = {
+      echo.expire()
       val wasDirty = dirty
       TextBufferRenderCache.render(renderer)
       wasDirty
@@ -643,6 +652,7 @@ object TextBuffer {
 
     override def onBufferCopy(col: Int, row: Int, w: Int, h: Int, tx: Int, ty: Int) {
       super.onBufferCopy(col, row, w, h, tx, ty)
+      echo.onDraw()
       renderer.rows.copy(row, h, ty)
       dirty = true
     }
@@ -653,6 +663,7 @@ object TextBuffer {
 
     override def onBufferFill(col: Int, row: Int, w: Int, h: Int, c: Int) {
       super.onBufferFill(col, row, w, h, c)
+      echo.onDraw()
       renderer.rows.fill(row, h)
       dirty = true
     }
@@ -663,6 +674,7 @@ object TextBuffer {
 
     override def onBufferResolutionChange(w: Int, h: Int) {
       super.onBufferResolutionChange(w, h)
+      echo.onDraw()
       markDirty()
     }
 
@@ -673,30 +685,35 @@ object TextBuffer {
 
     override def onBufferSet(col: Int, row: Int, s: String, vertical: Boolean) {
       super.onBufferSet(col, row, s, vertical)
+      echo.onSet(col, row, s, vertical)
       renderer.rows.set(row, s, vertical)
       dirty = true
     }
 
     override def onBufferBitBlt(col: Int, row: Int, w: Int, h: Int, ram: component.GpuTextBuffer, fromCol: Int, fromRow: Int): Unit = {
       super.onBufferBitBlt(col, row, w, h, ram, fromCol, fromRow)
+      echo.onDraw()
       renderer.rows.bitBlt(row, h)
       dirty = true
     }
 
     override def onBufferRawSetText(col: Int, row: Int, text: Array[Array[Int]]) {
       super.onBufferRawSetText(col, row, text)
+      echo.onDraw()
       renderer.rows.fill(row, text.length)
       dirty = true
     }
 
     override def onBufferRawSetBackground(col: Int, row: Int, color: Array[Array[Int]]) {
       super.onBufferRawSetBackground(col, row, color)
+      echo.onDraw()
       renderer.rows.fill(row, color.length)
       dirty = true
     }
 
     override def onBufferRawSetForeground(col: Int, row: Int, color: Array[Array[Int]]) {
       super.onBufferRawSetForeground(col, row, color)
+      echo.onDraw()
       renderer.rows.fill(row, color.length)
       dirty = true
     }
@@ -712,6 +729,7 @@ object TextBuffer {
     override def keyDown(character: Char, code: Int, player: EntityPlayer) {
       debug(s"{type = keyDown, char = $character, code = $code}")
       ClientPacketSender.sendKeyDown(nodeAddress, character, code)
+      echo.keyDown(character, code)
     }
 
     override def keyUp(character: Char, code: Int, player: EntityPlayer) {
@@ -722,6 +740,7 @@ object TextBuffer {
     override def clipboard(value: String, player: EntityPlayer) {
       debug(s"{type = clipboard}")
       ClientPacketSender.sendClipboard(nodeAddress, value)
+      echo.interrupt()
     }
 
     override def dropFile(fileName: String, fileContent: Array[Byte], player: EntityPlayer) {
@@ -732,11 +751,13 @@ object TextBuffer {
     override def mouseDown(x: Double, y: Double, button: Int, player: EntityPlayer) {
       debug(s"{type = mouseDown, x = $x, y = $y, button = $button}")
       ClientPacketSender.sendMouseClick(nodeAddress, x, y, drag = false, button)
+      echo.interrupt()
     }
 
     override def mouseDrag(x: Double, y: Double, button: Int, player: EntityPlayer) {
       debug(s"{type = mouseDrag, x = $x, y = $y, button = $button}")
       ClientPacketSender.sendMouseClick(nodeAddress, x, y, drag = true, button)
+      echo.interrupt()
     }
 
     override def mouseUp(x: Double, y: Double, button: Int, player: EntityPlayer) {
@@ -747,6 +768,7 @@ object TextBuffer {
     override def mouseScroll(x: Double, y: Double, delta: Int, player: EntityPlayer) {
       debug(s"{type = mouseScroll, x = $x, y = $y, delta = $delta}")
       ClientPacketSender.sendMouseScroll(nodeAddress, x, y, delta)
+      echo.interrupt()
     }
 
     override def copyToAnalyzer(line: Int, player: EntityPlayer): Unit = {
