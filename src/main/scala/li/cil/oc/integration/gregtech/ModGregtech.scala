@@ -18,12 +18,11 @@ object ModGregtech extends ModProxy {
     Driver.add(DriverLSC)
     Driver.add(DriverMEInputHatch)
     Driver.add(new ConverterDataStick)
+    Driver.add(DriverDTPF)
 
     Driver.add(new DriverBECIONode)
     Driver.add(new DriverBECStorage)
     Driver.add(new DriverBECDiode)
-
-    Driver.add(new DriverDTPF)
 
     RecipeHandler.init()
   }
