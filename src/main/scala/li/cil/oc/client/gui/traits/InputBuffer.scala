@@ -1,7 +1,7 @@
 package li.cil.oc.client.gui.traits
 
 import li.cil.oc.{Localization, OpenComputers, Settings, api}
-import li.cil.oc.client.{KeyBindings, Textures}
+import li.cil.oc.client.{KeyBindings, LocalEcho, Numpad, Textures}
 import li.cil.oc.common.EventHandler
 import li.cil.oc.integration.util.NEI
 import li.cil.oc.util.RenderState
@@ -31,7 +31,8 @@ trait InputBuffer extends DisplayBuffer {
 
   protected def hasKeyboard: Boolean
 
-  private val pressedKeys = mutable.Map.empty[Int, Char]
+  // What was sent to the computer for each key that is held down.
+  private val pressedKeys = mutable.Map.empty[Int, (Char, Int)]
 
   private var showKeyboardMissing = 0L
 
@@ -65,7 +66,7 @@ trait InputBuffer extends DisplayBuffer {
 
   override def onGuiClosed() = {
     super.onGuiClosed()
-    if (buffer != null) for ((code, char) <- pressedKeys) {
+    if (buffer != null) for ((char, code) <- pressedKeys.values) {
       buffer.keyUp(char, code, null)
     }
     Keyboard.enableRepeatEvents(false)
@@ -76,22 +77,27 @@ trait InputBuffer extends DisplayBuffer {
 
     if (this.isInstanceOf[GuiContainer] && NEI.isInputFocused) return
 
-    val code = Keyboard.getEventKey
-    if (buffer != null && code != Keyboard.KEY_ESCAPE && code != Keyboard.KEY_F11) {
+    val eventKey = Keyboard.getEventKey
+    if (buffer != null && eventKey != Keyboard.KEY_ESCAPE && eventKey != Keyboard.KEY_F11) {
       if (hasKeyboard) {
+        val (char, code) = Numpad.translate(Keyboard.getEventCharacter, eventKey)
+        val isNewPress = Keyboard.getEventKeyState && !Keyboard.isRepeatEvent
+        val isPasting = isNewPress && isShortcut('v', char)
         if (Keyboard.getEventKeyState) {
-          val char = Keyboard.getEventCharacter
-          if (!pressedKeys.contains(code) || !ignoreRepeat(char, code)) {
+          val isShortcutHere = isPasting || isNewPress && isShortcut('c', char) && copySelection()
+          // Repeats of keys that were not sent belong to shortcuts, so don't send those either.
+          val shouldSend = if (pressedKeys.contains(eventKey)) !LocalEcho.isModifier(code) else isNewPress
+          if (!isShortcutHere && shouldSend) {
             buffer.keyDown(char, code, null)
-            pressedKeys += code -> char
+            pressedKeys += eventKey -> (char, code)
           }
         }
-        else pressedKeys.remove(code) match {
-          case Some(char) => buffer.keyUp(char, code, null)
+        else pressedKeys.remove(eventKey) match {
+          case Some((pressedChar, pressedCode)) => buffer.keyUp(pressedChar, pressedCode, null)
           case _ => // Wasn't pressed while viewing the screen.
         }
 
-        if (KeyBindings.isPastingClipboard) {
+        if (isPasting || KeyBindings.isPastingClipboard) {
           buffer.clipboard(GuiScreen.getClipboardString, null)
         }
       }
@@ -115,16 +121,17 @@ trait InputBuffer extends DisplayBuffer {
     }
   }
 
-  private def ignoreRepeat(char: Char, code: Int) = {
-    code == Keyboard.KEY_LCONTROL ||
-      code == Keyboard.KEY_RCONTROL ||
-      code == Keyboard.KEY_LMENU ||
-      code == Keyboard.KEY_RMENU ||
-      code == Keyboard.KEY_LSHIFT ||
-      code == Keyboard.KEY_RSHIFT ||
-      code == Keyboard.KEY_LMETA ||
-      code == Keyboard.KEY_RMETA
+  /** Copies the selected text, if there is any. */
+  protected def copySelection(): Boolean = false
+
+  private def isShortcut(letter: Char, char: Char) = {
+    val isMac = Minecraft.isRunningOnMac
+    val isControlHeld = if (isMac) isHeld(Keyboard.KEY_LMETA, Keyboard.KEY_RMETA) else isHeld(Keyboard.KEY_LCONTROL, Keyboard.KEY_RCONTROL)
+    isControlHeld && !isHeld(Keyboard.KEY_LMENU, Keyboard.KEY_RMENU) && (char == letter - 'a' + 1 || isMac && char.toLower == letter)
   }
+
+  /** Whether one of these keys was held during the current event. Keyboard knows whether it is now, which is too late after a slow frame. */
+  private def isHeld(codes: Int*) = codes.exists(code => pressedKeys.contains(code) || Keyboard.isKeyDown(code))
 
   private case class FileResult(relativePath: String, file: File)
 
