@@ -18,7 +18,8 @@ function loadfile(filename, ...)
     end
     buffer[#buffer + 1] = data
   end
-  return load(table.concat(buffer), "=" .. filename, ...)
+  -- joining the parts first would need room for all of them twice
+  return load(function() return table.remove(buffer, 1) end, "=" .. filename, ...)
 end
 
 function dofile(filename)
