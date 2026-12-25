@@ -1,9 +1,14 @@
 package li.cil.oc.client.gui
 
 import li.cil.oc.api
+import li.cil.oc.client.LocalEcho
 import li.cil.oc.client.renderer.TextBufferRenderCache
 import li.cil.oc.client.renderer.gui.BufferRenderer
+import li.cil.oc.util.FontUtils
 import li.cil.oc.util.RenderState
+import net.minecraft.client.gui.Gui
+import net.minecraft.client.gui.GuiScreen
+import org.lwjgl.input.Keyboard
 import org.lwjgl.input.Mouse
 import org.lwjgl.opengl.GL11
 
@@ -24,6 +29,16 @@ class Screen(val buffer: api.internal.TextBuffer, val hasMouse: Boolean, val has
 
   private var mx, my = -1
 
+  // First and last selected cell, in the order they were selected in.
+  private var selection: Option[((Int, Int), (Int, Int))] = None
+
+  private var selectionStart: Option[(Int, Int)] = None
+
+  override def handleKeyboardInput() {
+    super.handleKeyboardInput()
+    if (Keyboard.getEventKeyState && !LocalEcho.isModifier(Keyboard.getEventKey)) selection = None
+  }
+
   override def handleMouseInput() {
     super.handleMouseInput()
     if (hasMouse && Mouse.hasWheel && Mouse.getEventDWheel != 0) {
@@ -40,7 +55,12 @@ class Screen(val buffer: api.internal.TextBuffer, val hasMouse: Boolean, val has
 
   override protected def mouseClicked(mouseX: Int, mouseY: Int, button: Int) {
     super.mouseClicked(mouseX, mouseY, button)
-    if (hasMouse) {
+    selection = None
+    // Same as in other terminals, shift is for selecting text in programs that use the mouse.
+    if (button == 0 && (!hasMouse || GuiScreen.isShiftKeyDown)) {
+      selectionStart = toBufferCoordinates(mouseX, mouseY).map(cell)
+    }
+    else if (hasMouse) {
       if (button == 0 || button == 1) {
         clickOrDrag(mouseX, mouseY, button)
       }
@@ -49,7 +69,12 @@ class Screen(val buffer: api.internal.TextBuffer, val hasMouse: Boolean, val has
 
   protected override def mouseClickMove(mouseX: Int, mouseY: Int, button: Int, timeSinceLast: Long) {
     super.mouseClickMove(mouseX, mouseY, button, timeSinceLast)
-    if (hasMouse && timeSinceLast > 10) {
+    if (selectionStart.isDefined) {
+      for (start <- selectionStart; end <- toBufferCoordinates(mouseX, mouseY).map(cell)) {
+        selection = if (selection.isDefined || start != end) Some((start, end)) else None
+      }
+    }
+    else if (hasMouse && timeSinceLast > 10) {
       if (button == 0 || button == 1) {
         clickOrDrag(mouseX, mouseY, button)
       }
@@ -58,6 +83,7 @@ class Screen(val buffer: api.internal.TextBuffer, val hasMouse: Boolean, val has
 
   protected override def mouseMovedOrUp(mouseX: Int, mouseY: Int, button: Int) {
     super.mouseMovedOrUp(mouseX, mouseY, button)
+    if (button == 0) selectionStart = None
     if (hasMouse && button >= 0) {
       if (didClick) {
         toBufferCoordinates(mouseX, mouseY) match {
@@ -83,6 +109,16 @@ class Screen(val buffer: api.internal.TextBuffer, val hasMouse: Boolean, val has
     }
   }
 
+  private def cell(position: (Double, Double)) = (position._1.toInt, position._2.toInt)
+
+  override protected def copySelection(): Boolean = {
+    for ((start, end) <- selection) {
+      GuiScreen.setClipboardString(Screen.selectedRows(start, end, buffer.getViewportWidth, buffer.getViewportHeight).
+        map { case (row, from, to) => Screen.text(buffer.getCodePoint(_, row), from, to) }.mkString("\n"))
+    }
+    selection.isDefined
+  }
+
   private def toBufferCoordinates(mouseX: Int, mouseY: Int): Option[(Double, Double)] = {
     val bx = (mouseX - x - bufferMargin) / scale / TextBufferRenderCache.renderer.charRenderWidth
     val by = (mouseY - y - bufferMargin) / scale / TextBufferRenderCache.renderer.charRenderHeight
@@ -105,6 +141,14 @@ class Screen(val buffer: api.internal.TextBuffer, val hasMouse: Boolean, val has
       GL11.glScaled(scale, scale, 1)
       RenderState.makeItBlend()
       BufferRenderer.drawText(buffer)
+      for ((start, end) <- selection) {
+        val w = TextBufferRenderCache.renderer.charRenderWidth
+        val h = TextBufferRenderCache.renderer.charRenderHeight
+        for ((row, from, to) <- Screen.selectedRows(start, end, buffer.getViewportWidth, buffer.getViewportHeight)) {
+          Gui.drawRect(from * w, row * h, to * w, (row + 1) * h, Screen.SelectionColor)
+        }
+        GL11.glColor4f(1, 1, 1, 1)
+      }
     }
   }
 
@@ -119,5 +163,28 @@ class Screen(val buffer: api.internal.TextBuffer, val hasMouse: Boolean, val has
     x = (width - (innerWidth + bufferMargin * 2)) / 2
     y = (height - (innerHeight + bufferMargin * 2)) / 2
     scale
+  }
+}
+
+object Screen {
+  private final val SelectionColor = 0x803399FF
+
+  /** The selected rows with their first column and the one after their last. */
+  def selectedRows(start: (Int, Int), end: (Int, Int), width: Int, height: Int): Seq[(Int, Int, Int)] = {
+    val Seq((x0, y0), (x1, y1)) = Seq(start, end).sortBy(_.swap)
+    for (y <- y0 to math.min(y1, height - 1)) yield
+      (y, if (y == y0) math.min(x0, width) else 0, if (y == y1) math.min(x1 + 1, width) else width)
+  }
+
+  /** The text in part of a row, without the blank space after it. */
+  def text(charAt: Int => Int, from: Int, to: Int): String = {
+    val result = new java.lang.StringBuilder
+    var x = from
+    while (x < to) {
+      val char = charAt(x)
+      result.appendCodePoint(char)
+      x += FontUtils.wcwidth(char) // Wide characters are followed by a blank cell.
+    }
+    result.toString.replaceAll(" +$", "")
   }
 }
