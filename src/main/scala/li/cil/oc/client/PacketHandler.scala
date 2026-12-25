@@ -1,6 +1,7 @@
 package li.cil.oc.client
 
 import java.io.EOFException
+import java.nio.charset.StandardCharsets
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent
 import cpw.mods.fml.common.network.FMLNetworkEvent.ClientCustomPacketEvent
@@ -138,7 +139,9 @@ object PacketHandler extends CommonPacketHandler {
   }
 
   def onClipboard(p: PacketParser) {
-    GuiScreen.setClipboardString(p.readUTF())
+    val data = new Array[Byte](p.readInt())
+    p.readFully(data)
+    GuiScreen.setClipboardString(new String(data, StandardCharsets.UTF_8))
   }
 
   def onDropFile(p: PacketParser): Unit = {

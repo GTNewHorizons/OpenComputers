@@ -21,6 +21,7 @@ import net.minecraft.world.World
 import net.minecraftforge.common.MinecraftForge
 import net.minecraftforge.common.util.ForgeDirection
 
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.{ConcurrentHashMap, TimeUnit}
 import scala.collection.mutable
 
@@ -70,9 +71,12 @@ object PacketSender {
   }
 
   def sendClipboard(player: EntityPlayerMP, text: String) {
-    val pb = new SimplePacketBuilder(PacketType.Clipboard)
+    val pb = new CompressedPacketBuilder(PacketType.Clipboard)
 
-    pb.writeUTF(text)
+    // This can be too long for writeUTF.
+    val data = text.getBytes(StandardCharsets.UTF_8)
+    pb.writeInt(data.length)
+    pb.write(data)
 
     pb.sendToPlayer(player)
   }

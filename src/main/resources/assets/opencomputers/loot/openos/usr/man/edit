@@ -11,6 +11,25 @@ OPTIONS
   -r
     opens file as read only
 
+KEYS
+  shift    held while moving the cursor, select text
+  ctrl+left, ctrl+right
+           move by one word
+  ctrl+home, ctrl+end
+           move to the start or the end of the file
+  ctrl+a   select everything
+  ctrl+c   copy the selected text to the clipboard
+  ctrl+x   cut the selected text to the clipboard
+  ctrl+v   paste the clipboard
+  ctrl+k   cut a line, or several in a row
+  ctrl+u   uncut these lines
+  ctrl+f   find text
+  ctrl+g   find it again
+  ctrl+s   save
+  ctrl+w   close
+
+  Keys can be changed in `/etc/edit.cfg`.
+
 EXAMPLES
   edit /tmp/test.txt
     Opens the file `/tmp/test.txt` for editing. If it doesn't exists, it will be created upon saving.

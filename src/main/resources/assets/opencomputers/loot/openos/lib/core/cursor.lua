@@ -7,6 +7,9 @@ local keys = kb.keys
 
 local core_cursor = {}
 
+-- keys that select text while shift is held
+core_cursor.selecting = {[keys.left] = true, [keys.right] = true, [keys.home] = true, [keys["end"]] = true}
+
 core_cursor.vertical = {}
 
 function core_cursor.vertical:move(n)
@@ -31,6 +34,7 @@ function core_cursor.vertical:update(arg, back)
     self.index  = 0
     self.sy     = 0
     self.hindex = 0
+    self.mark   = nil -- text between this and index is selected
   end
   local s1 = unicode.sub(self.data, 1, self.index)
   local s2 = unicode.sub(self.data, self.index + 1)
@@ -250,7 +254,12 @@ function core_cursor.read(cursor)
     if name then
       local filter_address = address_check[name]
       if not filter_address or filter_address() == pack[2] then
-        local ret, why = cursor:handle(name, table.unpack(pack, 3, pack.n))
+        local handle = cursor.handle
+        if cursor.mark or name == "drag" or name == "key_down" and
+          (pack[3] == 1 or kb.isShiftDown() and core_cursor.selecting[pack[4]]) then -- 1 is ctrl+a
+          handle = core_cursor.select
+        end
+        local ret, why = handle(cursor, name, table.unpack(pack, 3, pack.n))
         if not ret then
           return ret, why
         end
