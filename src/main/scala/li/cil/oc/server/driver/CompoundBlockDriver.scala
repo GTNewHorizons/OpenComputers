@@ -44,7 +44,7 @@ class CompoundBlockDriver(val sidedBlocks: Array[driver.SidedBlock], val blocks:
       case _ => // No preferred name.
     }
     try world.getTileEntity(x, y, z) match {
-      case inventory: IInventory if !Strings.isNullOrEmpty(inventory.getInventoryName) => return inventory.getInventoryName.stripPrefix("container.")
+      case inventory: IInventory if !Strings.isNullOrEmpty(inventory.getInventoryName) && !hasNonAsciiLetters(inventory.getInventoryName) => return inventory.getInventoryName.stripPrefix("container.")
     } catch {
       case _: Throwable =>
     }
@@ -71,6 +71,10 @@ class CompoundBlockDriver(val sidedBlocks: Array[driver.SidedBlock], val blocks:
     }
     "component"
   }
+
+  // Some inventories return a translated title as their name. cleanName replaces every non-ASCII letter with an
+  // underscore, so in e.g. Chinese such a title becomes "____"; fall back to the block name in that case.
+  private def hasNonAsciiLetters(name: String) = name.exists(c => c > 127 && Character.isLetter(c))
 
   private def cleanName(name: String) = {
     val safeStart = if (name.matches( """^[^a-zA-Z_]""")) "_" + name else name
