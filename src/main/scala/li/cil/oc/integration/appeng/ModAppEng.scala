@@ -41,6 +41,7 @@ object ModAppEng extends ModProxy {
     Driver.add(DriverPartInterfaceTerminal)
     Driver.add(DriverBlockInterface)
     Driver.add(DriverUpgradeAE)
+    Driver.add(DriverP2PTunnel)
 
     Driver.add(ConverterAEStack)
     Driver.add(new ConverterCellInventory)
@@ -56,6 +57,7 @@ object ModAppEng extends ModProxy {
     Driver.add(DriverPartInterfaceTerminal.Provider)
     Driver.add(DriverBlockInterface.Provider)
     Driver.add(DriverUpgradeAE.Provider)
+    Driver.add(DriverP2PTunnel.Provider)
 
     WirelessHandlerUpgradeAE.register()
     FMLCommonHandler.instance.bus.register(RequestedJobs)
