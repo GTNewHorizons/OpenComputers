@@ -79,6 +79,19 @@ object DriverP2PTunnel extends driver.SidedBlock {
       }
     }
 
+    @Callback(doc = "function(side:number):string -- Returns the custom name of the P2P tunnel on the given side, or nil if it has none.")
+    def getP2PName(context: Context, args: Arguments): Array[AnyRef] = {
+      val tunnel = getPart(args.checkSideAny(0))
+      result(if (tunnel.hasCustomName) tunnel.getCustomName else null)
+    }
+
+    @Callback(doc = "function(side:number, name:string):boolean -- Sets the custom name of the P2P tunnel on the given side (empty string to clear).")
+    def setP2PName(context: Context, args: Arguments): Array[AnyRef] = {
+      val tunnel = getPart(args.checkSideAny(0))
+      tunnel.setCustomName(args.checkString(1))
+      result(true)
+    }
+
     @Callback(doc = "function(side:number):number -- Returns the frequency of the P2P tunnel on the given side (0 if unlinked).")
     def getFrequency(context: Context, args: Arguments): Array[AnyRef] =
       result(getPart(args.checkSideAny(0)).getFrequency)
