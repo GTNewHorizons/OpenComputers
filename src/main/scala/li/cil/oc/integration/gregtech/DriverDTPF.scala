@@ -45,7 +45,7 @@ object DriverDTPF extends SidedBlock {
     def setConvergenceCatalystType(context: Context, args: Arguments): Array[AnyRef] = {
       val newValue = args.checkInteger(0)
       if (newValue < 1 || newValue > 5) {
-        return result(false, "Invalid tier. Expected a value between 1 and 5.")
+        return result(null, "Invalid tier. Expected a value between 1 and 5.")
       }
       tileEntity.setCatalystTypeForRecipesWithoutCatalyst(newValue)
       result(true)
