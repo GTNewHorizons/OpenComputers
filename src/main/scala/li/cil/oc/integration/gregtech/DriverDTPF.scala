@@ -49,6 +49,7 @@ object DriverDTPF extends SidedBlock {
         return result(null, "Invalid tier. Expected a value between 1 and 5.")
       }
       tileEntity.setCatalystTypeForRecipesWithoutCatalyst(newValue)
+      tileEntity.markDirty()
       result(true)
     }
   }
