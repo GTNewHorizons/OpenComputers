@@ -23,6 +23,15 @@ object ExtendedArguments {
       if (!isDefined(index) || !hasValue(index)) default
       else math.max(0, args.checkInteger(index))
 
+    // For text that gets stored in the world.
+    def checkSavedString(index: Int) = {
+      val value = args.checkString(index)
+      if (value.length > ExtendedNBT.MaxStringLength) {
+        throw new IllegalArgumentException("text is too long")
+      }
+      value
+    }
+
     def checkSlot(inventory: IInventory, n: Int) = {
       val slot = args.checkInteger(n) - 1
       if (slot < 0 || slot >= inventory.getSizeInventory) {

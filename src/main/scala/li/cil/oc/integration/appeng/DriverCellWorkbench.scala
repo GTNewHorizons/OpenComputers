@@ -9,6 +9,7 @@ import li.cil.oc.api.machine.{Arguments, Callback, Context}
 import li.cil.oc.api.network.ManagedEnvironment
 import li.cil.oc.api.prefab.DriverSidedTileEntity
 import li.cil.oc.integration.ManagedTileEntityEnvironment
+import li.cil.oc.util.ExtendedArguments._
 import li.cil.oc.util.ResultWrapper.result
 import net.minecraft.item.ItemStack
 import net.minecraft.world.World
@@ -102,7 +103,7 @@ object DriverCellWorkbench extends DriverSidedTileEntity {
     @Callback(doc = "function(filter:string):boolean -- Sets the inserted cell's ore filter string.")
     def setOreFilter(context: Context, args: Arguments): Array[AnyRef] = {
       if (tile.getCell == null) throw new IllegalArgumentException("no cell inserted")
-      tile.setFilter(args.checkString(0))
+      tile.setFilter(args.checkSavedString(0))
       result(true)
     }
 

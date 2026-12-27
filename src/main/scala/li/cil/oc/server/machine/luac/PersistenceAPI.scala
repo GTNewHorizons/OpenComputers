@@ -9,6 +9,13 @@ import net.minecraft.nbt.NBTTagCompound
 
 import scala.collection.mutable
 
+object PersistenceAPI {
+  private val MaxSaveNesting = 2000
+
+  // Loading nests slightly deeper than saving the same state
+  private val MaxLoadNesting = 2100
+}
+
 class PersistenceAPI(owner: NativeLuaArchitecture) extends NativeLuaAPI(owner) {
   private var persistKey = "__persist" + UUID.randomUUID().toString.replaceAll("-", "")
 
@@ -102,7 +109,7 @@ class PersistenceAPI(owner: NativeLuaArchitecture) extends NativeLuaAPI(owner) {
     nbt.setString("persistKey", persistKey)
   }
 
-  def configure() {
+  private def configure(maxNesting: Int) {
     lua.getGlobal("eris")
 
     lua.getField(-1, "settings")
@@ -115,12 +122,18 @@ class PersistenceAPI(owner: NativeLuaArchitecture) extends NativeLuaAPI(owner) {
     lua.pushBoolean(Settings.get.debugPersistence)
     lua.call(2, 0)
 
+    // Keep saving and loading within the native stack of the server thread
+    lua.getField(-1, "settings")
+    lua.pushString("maxrec")
+    lua.pushInteger(maxNesting)
+    lua.call(2, 0)
+
     lua.pop(1)
   }
 
   def persist(index: Int): Array[Byte] = {
     if (Settings.get.allowPersistence) {
-      configure()
+      configure(PersistenceAPI.MaxSaveNesting)
       try {
         lua.gc(LuaState.GcAction.STOP, 0)
         lua.getGlobal("eris") // ... eris
@@ -153,7 +166,7 @@ class PersistenceAPI(owner: NativeLuaArchitecture) extends NativeLuaAPI(owner) {
 
   def unpersist(value: Array[Byte]): Boolean = {
     if (Settings.get.allowPersistence) {
-      configure()
+      configure(PersistenceAPI.MaxLoadNesting)
       try {
         lua.gc(LuaState.GcAction.STOP, 0)
         lua.getGlobal("eris") // ... eris

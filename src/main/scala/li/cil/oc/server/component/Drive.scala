@@ -22,6 +22,7 @@ import li.cil.oc.api.machine.Context
 import li.cil.oc.api.network.EnvironmentHost
 import li.cil.oc.api.network.Visibility
 import li.cil.oc.api.prefab
+import li.cil.oc.server.fs.{FileSystem => FileSystemAPI}
 import li.cil.oc.server.{PacketSender => ServerPacketSender}
 import net.minecraft.nbt.NBTTagCompound
 import net.minecraftforge.common.DimensionManager
@@ -34,7 +35,7 @@ class Drive(val capacity: Int, val platterCount: Int, val label: Label, host: Op
     withConnector().
     create()
 
-  private def savePath = new io.File(DimensionManager.getCurrentSaveRootDirectory, Settings.savePath + node.address + ".bin")
+  private def savePath = new io.File(DimensionManager.getCurrentSaveRootDirectory, Settings.savePath + FileSystemAPI.validatePath(node.address + ".bin"))
 
   private final val sectorSize = 512
 

@@ -1,6 +1,5 @@
 package li.cil.oc.server.component
 
-import java.io.FileNotFoundException
 import java.io.IOException
 import java.util
 
@@ -341,12 +340,7 @@ class FileSystem(val fileSystem: IFileSystem, var label: Label, val host: Option
 
   // ----------------------------------------------------------------------- //
 
-  private def clean(path: String) = {
-    val result = com.google.common.io.Files.simplifyPath(path)
-    if (result.startsWith("../") || result == "..") throw new FileNotFoundException(path)
-    if (result == "/" || result == ".") ""
-    else result
-  }
+  private def clean(path: String) = li.cil.oc.server.fs.FileSystem.cleanPath(path)
 
   private def parseMode(value: String): Mode = {
     if (("r" == value) || ("rb" == value)) return Mode.Read

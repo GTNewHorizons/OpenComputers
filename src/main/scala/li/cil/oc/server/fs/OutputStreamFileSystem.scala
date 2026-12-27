@@ -53,7 +53,8 @@ trait OutputStreamFileSystem extends InputStreamFileSystem {
     (0 until handlesNbt.tagCount).map(handlesNbt.getCompoundTagAt).foreach(handleNbt => {
       val handle = handleNbt.getInteger("handle")
       val path = handleNbt.getString("path")
-      openOutputHandle(handle, path, Mode.Append) match {
+      // Unlike paths passed to open(), saved ones may be invalid or point to a missing file
+      (try openOutputHandle(handle, path, Mode.Append) catch { case _: IOException => None }) match {
         case Some(fileHandle) => handles += handle -> fileHandle
         case _ => // The source file seems to have changed since last time.
       }

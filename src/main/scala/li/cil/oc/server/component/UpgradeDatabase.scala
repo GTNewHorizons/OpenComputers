@@ -1,5 +1,6 @@
 package li.cil.oc.server.component
 
+import java.io.IOException
 import java.util
 
 import com.google.common.base.Strings
@@ -113,6 +114,10 @@ class UpgradeDatabase(val data: IInventory) extends prefab.ManagedEnvironment wi
     val damage = args.checkInteger(2)
     val tagJson = args.optString(3, "")
     val tag = if (Strings.isNullOrEmpty(tagJson)) null else JsonToNBT.func_150315_a(tagJson).asInstanceOf[NBTTagCompound]
+    // Fails if the tag has text that is too long to be stored.
+    try if (tag != null) CompressedStreamTools.compress(tag) catch {
+      case _: IOException => return result(false, "nbt tag is too big")
+    }
     val stack = new ItemStack(item, 1, damage)
     stack.setTagCompound(tag)
     data.setInventorySlotContents(slot, stack)

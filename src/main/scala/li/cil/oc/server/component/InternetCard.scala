@@ -2,11 +2,9 @@ package li.cil.oc.server.component
 
 import com.google.common.net.InetAddresses
 
-import java.io.BufferedWriter
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
-import java.io.OutputStreamWriter
 import java.net._
 import java.nio.ByteBuffer
 import java.nio.channels.SelectionKey
@@ -31,6 +29,7 @@ import li.cil.oc.api.prefab.AbstractValue
 import li.cil.oc.util.ThreadPoolFactory
 import net.minecraft.server.MinecraftServer
 
+import scala.annotation.tailrec
 import scala.collection.convert.WrapAsJava._
 import scala.collection.convert.WrapAsScala._
 import scala.collection.mutable
@@ -403,6 +402,11 @@ object InternetCard {
     }
   }
 
+  private final val MaxRedirects = 20
+
+  // Used for requests without a body if no timeout is configured, in milliseconds
+  private final val DefaultReadTimeout = 120000
+
   class HTTPRequest extends AbstractValue with Closable {
     def this(owner: InternetCard, url: URL, post: Option[String], headers: Map[String, String], method: Option[String]) {
       this()
@@ -489,7 +493,11 @@ object InternetCard {
     }
 
     private def readMore(): Unit = {
-      if (reader == null || reader.isCancelled || reader.isDone) {
+      if (reader == null || reader.isDone) {
+        // Check for errors of the previous read.
+        if (reader != null) try reader.get catch {
+          case e: ExecutionException => throw e.getCause
+        }
         if (!eof) reader = threadPool.submit(new Runnable {
           override def run(): Unit = {
             val buffer = new Array[Byte](Settings.get.maxReadBuffer)
@@ -508,52 +516,110 @@ object InternetCard {
     // This one doesn't (see comment in TCP socket), but I like to keep it consistent.
     private class RequestSender(val url: URL, val post: Option[String], val headers: Map[String, String], val method: Option[String]) extends Callable[InputStream] {
       override def call() = try {
-        checkLists(InetAddress.getByName(url.getHost), url.getHost)
         val proxy = Option(MinecraftServer.getServer.getServerProxy).getOrElse(java.net.Proxy.NO_PROXY)
-        url.openConnection(proxy) match {
-          case http: HttpURLConnection => try {
-            http.setDoInput(true)
-            http.setDoOutput(post.isDefined)
-            http.setRequestMethod(if (method.isDefined) method.get else if (post.isDefined) "POST" else "GET")
-            http.setRequestProperty("User-Agent", Settings.get.httpUserAgent.replace("$version", OpenComputers.Version))
-            headers.foreach(Function.tupled(http.setRequestProperty))
-            if (post.isDefined) {
-              http.setReadTimeout(Settings.get.httpTimeout)
-
-              val out = new BufferedWriter(new OutputStreamWriter(http.getOutputStream))
-              out.write(post.get)
-              out.close()
-            }
-
-            // Finish the connection. Call getInputStream a second time below to re-throw any exception.
-            // This avoids getResponseCode() waiting for the connection to end in the synchronized block.
-            try {
-              http.getInputStream
-            } catch {
-              case _: Exception =>
-            }
-
-            HTTPRequest.this.synchronized {
-              response = Some((http.getResponseCode, http.getResponseMessage, http.getHeaderFields))
-            }
-
-            // TODO: This should allow accessing getErrorStream() for reading unsuccessful HTTP responses' output,
-            // but this would be a breaking change for existing OC code.
-            http.getInputStream
-          }
-          catch {
-            case t: Throwable =>
-              http.disconnect()
-              throw t
-          }
-          case other => throw new IOException("unexpected connection type")
-        }
+        send(url, if (method.isDefined) method.get else if (post.isDefined) "POST" else "GET", post, headers, proxy, 0)
       }
       catch {
         case e: UnknownHostException =>
           throw new IOException("unknown host: " + Option(e.getMessage).getOrElse(e.toString))
         case e: Throwable =>
           throw new IOException(Option(e.getMessage).getOrElse(e.toString))
+      }
+
+      @tailrec
+      private def send(target: URL, requestMethod: String, body: Option[String], requestHeaders: Map[String, String], proxy: java.net.Proxy, redirects: Int): InputStream = {
+        checkLists(InetAddress.getByName(target.getHost), target.getHost)
+        val http = target.openConnection(proxy) match {
+          case connection: HttpURLConnection => connection
+          case _ => throw new IOException("unexpected connection type")
+        }
+        val next = try {
+          // Redirects are followed below, so that each target goes through the address filter
+          http.setInstanceFollowRedirects(false)
+          http.setDoInput(true)
+          http.setDoOutput(body.isDefined)
+          http.setRequestMethod(requestMethod)
+          http.setRequestProperty("User-Agent", Settings.get.httpUserAgent.replace("$version", OpenComputers.Version))
+          requestHeaders.foreach(Function.tupled(http.setRequestProperty))
+          val timeout = Settings.get.httpTimeout
+          http.setReadTimeout(if (timeout == 0 && post.isEmpty) DefaultReadTimeout else timeout)
+          body.foreach(data => {
+            val bytes = data.getBytes
+            // With a fixed length Java doesn't silently send the body a second time if the connection breaks
+            http.setFixedLengthStreamingMode(bytes.length)
+            val out = http.getOutputStream
+            out.write(bytes)
+            out.close()
+          })
+
+          // Finish the connection. Call getInputStream a second time below to re-throw any exception.
+          // This avoids getResponseCode() waiting for the connection to end in the synchronized block.
+          try {
+            http.getInputStream
+          } catch {
+            case _: Exception =>
+          }
+
+          // Java may have looked up the host again to retry, so make sure the response is from an allowed address
+          checkLists(InetAddress.getByName(target.getHost), target.getHost)
+
+          val redirect = redirectTarget(http, target)
+          if (redirect.isEmpty) {
+            HTTPRequest.this.synchronized {
+              response = Some((http.getResponseCode, http.getResponseMessage, http.getHeaderFields))
+            }
+          }
+          else if (redirects >= MaxRedirects) {
+            throw new ProtocolException("server redirected too many times (" + MaxRedirects + ")")
+          }
+          redirect
+        }
+        catch {
+          case t: Throwable =>
+            http.disconnect()
+            throw t
+        }
+        next match {
+          case Some(location) =>
+            val code = http.getResponseCode
+            http.disconnect()
+            // Same as HttpURLConnection: a redirected POST turns into a plain GET, unless it is a 307.
+            // Sending a body with a GET makes it a POST, so ask the connection for the method.
+            if (http.getRequestMethod == "POST" && code != 307) send(location, "GET", None, Map.empty, proxy, redirects + 1)
+            else {
+              // Also the same: credentials are only sent on to the same host and port.
+              val nextHeaders = if (isSameServer(target, location)) requestHeaders else requestHeaders.filterKeys(!isCredential(_))
+              send(location, requestMethod, body, nextHeaders, proxy, redirects + 1)
+            }
+          case _ =>
+            // TODO: This should allow accessing getErrorStream() for reading unsuccessful HTTP responses' output,
+            // but this would be a breaking change for existing OC code.
+            try http.getInputStream catch {
+              case e: HttpRetryException =>
+                http.disconnect()
+                // Thrown for a 401 if there's a body, use the message of all other errors
+                throw new IOException(s"Server returned HTTP response code: ${e.responseCode} for URL: $target")
+              case t: Throwable =>
+                http.disconnect()
+                throw t
+            }
+        }
+      }
+
+      private def isSameServer(a: URL, b: URL) = {
+        def port(url: URL) = if (url.getPort != -1) url.getPort else url.getDefaultPort
+        a.getHost.equalsIgnoreCase(b.getHost) && port(a) == port(b)
+      }
+
+      private def isCredential(header: String) =
+        Seq("Authorization", "Cookie", "Cookie2").exists(_.equalsIgnoreCase(header))
+
+      private def redirectTarget(http: HttpURLConnection, current: URL): Option[URL] = http.getResponseCode match {
+        case 300 | 301 | 302 | 303 | 307 =>
+          Option(http.getHeaderField("Location")).
+            map(new URL(current, _)).
+            filter(_.getProtocol.equalsIgnoreCase(current.getProtocol))
+        case _ => None
       }
     }
 

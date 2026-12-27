@@ -60,12 +60,12 @@ trait TankInventoryControl extends WorldAware with InventoryAware with TankAware
           }
           else stack.getItem match {
             case from: IFluidContainerItem =>
-              val drained = from.drain(stack, amount, false)
-              val transferred = into.fill(drained, true)
-              if (transferred > 0) {
-                from.drain(stack, transferred, true)
-                result(true, transferred)
-              }
+              val transferred = withSingleItem(stack, single => {
+                // Some containers can only be emptied completely, so only add what was really taken out
+                val accepted = into.fill(from.drain(single, amount, false), false)
+                if (accepted > 0) into.fill(from.drain(single, accepted, true), true) else 0
+              })
+              if (transferred > 0) result(true, transferred)
               else result(Unit, "incompatible or no fluid")
             case _ => result(Unit, "item is empty or not a fluid container")
           }
@@ -101,7 +101,7 @@ trait TankInventoryControl extends WorldAware with InventoryAware with TankAware
           else stack.getItem match {
             case into: IFluidContainerItem =>
               val drained = from.drain(amount, false)
-              val transferred = into.fill(stack, drained, true)
+              val transferred = withSingleItem(stack, single => into.fill(single, drained, true))
               if (transferred > 0) {
                 from.drain(transferred, true)
                 result(true, transferred)
@@ -112,6 +112,27 @@ trait TankInventoryControl extends WorldAware with InventoryAware with TankAware
         case _ => result(Unit, "nothing selected")
       }
       case _ => result(Unit, "no tank")
+    }
+  }
+
+  /**
+   * Runs a fluid transfer on one item of the selected stack. If the stack holds
+   * more items, the changed one is split off and stored separately.
+   */
+  private def withSingleItem(stack: ItemStack, transfer: ItemStack => Int): Int = {
+    if (stack.stackSize == 1) transfer(stack)
+    else {
+      val single = stack.copy()
+      single.stackSize = 1
+      val transferred = transfer(single)
+      if (transferred > 0) {
+        inventory.decrStackSize(selectedSlot, 1)
+        InventoryUtils.insertIntoInventory(single, inventory, slots = Option(insertionSlots))
+        if (single.stackSize > 0) {
+          InventoryUtils.spawnStackInWorld(position, single)
+        }
+      }
+      transferred
     }
   }
 

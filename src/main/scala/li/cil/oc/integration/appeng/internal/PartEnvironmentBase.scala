@@ -43,7 +43,7 @@ object PartEnvironmentBase {
 
     def setPartOreFilter(context: Context, args: Arguments)(implicit ev: PartType <:< IOreFilterable): Array[AnyRef] = {
       val side = args.checkSideAny(0)
-      val filter = args.checkString(1)
+      val filter = args.checkSavedString(1)
       val part = env.getPart(side)
       part.setFilter(filter)
       result(true)

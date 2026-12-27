@@ -11,11 +11,13 @@ import li.cil.oc.Settings
 import li.cil.oc.api
 import li.cil.oc.api.fs.Label
 import li.cil.oc.api.network.EnvironmentHost
+import li.cil.oc.common.SaveHandler
 import li.cil.oc.common.item.Delegator
 import li.cil.oc.common.item.traits.FileSystemLike
 import li.cil.oc.integration.Mods
 import li.cil.oc.integration.computercraft.DriverComputerCraftMedia
 import li.cil.oc.server.component
+import li.cil.oc.util.ExtendedNBT
 import net.minecraft.item.ItemStack
 import net.minecraft.nbt.NBTTagCompound
 import net.minecraftforge.common.DimensionManager
@@ -53,10 +55,24 @@ object FileSystem extends api.detail.FileSystemAPI {
   def isValidFilename(name: String): Boolean = !name.exists(invalidChars.contains)
 
   def validatePath(path: String): String = {
+    if (path.length > ExtendedNBT.MaxStringLength) {
+      throw new java.io.IOException("path is too long")
+    }
     if (!isValidFilename(path)) {
       throw new java.io.IOException("path contains invalid characters")
     }
-    path
+    cleanPath(path)
+  }
+
+  /**
+   * Resolves `.` and `..` in a path relative to some root folder. The root
+   * itself becomes an empty string. Paths leading out of the root are rejected.
+   */
+  def cleanPath(path: String): String = {
+    val result = com.google.common.io.Files.simplifyPath(path)
+    if (result.startsWith("../") || result == "..") throw new io.FileNotFoundException(path)
+    if (result == "/" || result == ".") ""
+    else result
   }
 
   override def fromClass(clazz: Class[_], domain: String, root: String): api.fs.FileSystem = {
@@ -102,7 +118,11 @@ object FileSystem extends api.detail.FileSystemAPI {
   }
 
   override def fromSaveDirectory(root: String, capacity: Long, buffered: Boolean): Capacity = {
-    val path = new io.File(DimensionManager.getCurrentSaveRootDirectory, Settings.savePath + root)
+    val path = try new io.File(SaveHandler.savePath, validatePath(root)) catch {
+      case e: io.IOException =>
+        OpenComputers.log.warn(s"Invalid file system folder '$root'.", e)
+        return null
+    }
     if (!path.isDirectory) {
       path.delete()
     }
@@ -140,7 +160,7 @@ object FileSystem extends api.detail.FileSystemAPI {
     else null
 
   override def asReadOnly(fileSystem: api.fs.FileSystem): api.fs.FileSystem =
-    if (fileSystem.isReadOnly) fileSystem
+    if (fileSystem == null || fileSystem.isReadOnly) fileSystem
     else {
       new ReadOnlyWrapper(fileSystem)
     }
