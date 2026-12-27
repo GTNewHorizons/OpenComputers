@@ -101,7 +101,8 @@ object Callbacks {
           val a = m.getAnnotation[machine.Callback](classOf[machine.Callback])
           val name = if (a.value != null && a.value.trim != "") a.value else m.getName
           if (shouldAdd.fold(true)(_ (name))) {
-            callbacks += name -> new ComponentCallback(m, a)
+            val key = s"oc:doc.${origin(m.getDeclaringClass, m, a.doc).getOrElse(m.getDeclaringClass).getName}.$name"
+            callbacks += name -> new ComponentCallback(m, new LocalizedAnnotation(a, key))
           }
         }
       )
@@ -110,6 +111,12 @@ object Callbacks {
     }
     callbacks
   }
+
+  // Callbacks written in a trait are copied into every class using it, key their translation by the trait.
+  private def origin(c: Class[_], m: Method, doc: String): Option[Class[_]] = c.getInterfaces.view.flatMap(i =>
+    origin(i, m, doc).orElse(i.getDeclaredMethods.find(other =>
+      other.getName == m.getName && other.getParameterTypes.sameElements(m.getParameterTypes) &&
+        Option(other.getAnnotation(classOf[machine.Callback])).exists(_.doc == doc)).map(_ => i))).headOption
 
   // ----------------------------------------------------------------------- //
 
