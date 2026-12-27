@@ -112,7 +112,6 @@ object Callbacks {
     callbacks
   }
 
-  // Callbacks written in a trait are copied into every class using it, key their translation by the trait.
   private def origin(c: Class[_], m: Method, doc: String): Option[Class[_]] = c.getInterfaces.view.flatMap(i =>
     origin(i, m, doc).orElse(i.getDeclaredMethods.find(other =>
       other.getName == m.getName && other.getParameterTypes.sameElements(m.getParameterTypes) &&

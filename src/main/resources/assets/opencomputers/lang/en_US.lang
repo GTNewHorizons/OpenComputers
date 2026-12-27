@@ -516,7 +516,6 @@ option.oc.address=Address
 option.oc.componentName=Component Name
 option.oc.energy=Energy
 
-# Descriptions of callbacks, shown by component.doc() and in NEI. English is read from the code.
 oc:doc.li.cil.oc.api.prefab.ItemStackArrayValue.count=Returns the number of elements in the this.array.
 oc:doc.li.cil.oc.api.prefab.ItemStackArrayValue.getAll=Returns ALL the stack in the this.array. Memory intensive.
 oc:doc.li.cil.oc.api.prefab.ItemStackArrayValue.reset=Reset the iterator index so that the next call will return the first element.
