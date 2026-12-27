@@ -74,12 +74,10 @@ class CompoundBlockDriver(val sidedBlocks: Array[driver.SidedBlock], val blocks:
     "component"
   }
 
-  // Some inventories return a translated title as their name. cleanName replaces every non-ASCII letter with an
-  // underscore, so in e.g. Chinese such a title becomes "____"; the title is skipped in that case.
+  // cleanName would turn a translated title into underscores.
   private def hasNonAsciiLetters(name: String) = name.exists(c => c > 127 && Character.isLetter(c))
 
-  // Component names the blocks below get from their title in English, used when that title is translated so that
-  // programs work in any language. Keyed by registry name and item damage; other blocks use their block name.
+  // English names for blocks with translated titles, by registry name and damage.
   private lazy val englishNames = Map(
     "Automagy:blockVisReader:0" -> "vis_reader",
     "BuildCraft|Silicon:laserTableBlock:0" -> "assembly_table",
