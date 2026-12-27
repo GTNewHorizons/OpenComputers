@@ -1,20 +1,14 @@
-package li.cil.oc.integration.gregtech;
+package li.cil.oc.integration.gregtech
 
-import bartworks.util.MathUtils
-import gregtech.api.interfaces.metatileentity.IMetaTileEntity
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity
+import gregtech.common.tileentities.machines.multi.MTEPlasmaForge
 import li.cil.oc.api.driver.{NamedBlock, SidedBlock}
-import li.cil.oc.api.machine.Arguments
-import li.cil.oc.api.machine.Callback
-import li.cil.oc.util.ResultWrapper.result
-import li.cil.oc.api.machine.Context
+import li.cil.oc.api.machine.{Arguments, Callback, Context}
 import li.cil.oc.api.network.ManagedEnvironment
-import li.cil.oc.api.prefab.DriverSidedTileEntity
 import li.cil.oc.integration.ManagedTileEntityEnvironment
-import net.minecraft.tileentity.TileEntity
+import li.cil.oc.util.ResultWrapper.result
 import net.minecraft.world.World
 import net.minecraftforge.common.util.ForgeDirection
-import gregtech.common.tileentities.machines.multi.MTEPlasmaForge
 
 object DriverDTPF extends SidedBlock {
 
@@ -40,7 +34,7 @@ object DriverDTPF extends SidedBlock {
 
     @Callback(doc = "function(enabled:boolean):boolean -- Sets whether this block has convergence enabled.")
     def setConvergenceEnabled(context: Context, args: Arguments): Array[AnyRef] = {
-      tileEntity.setConvergenceStatus(args.checkBoolean(0));
+      tileEntity.setConvergenceStatus(args.checkBoolean(0))
       result(true)
     }
 
@@ -49,11 +43,11 @@ object DriverDTPF extends SidedBlock {
 
     @Callback(doc = "function(tier:number):boolean, string -- Sets the catalyst tier for convergence. Returns true on success or nil, error if the passed tier is out of range.")
     def setConvergenceCatalystType(context: Context, args: Arguments): Array[AnyRef] = {
-      val newValue = args.checkInteger(0);
+      val newValue = args.checkInteger(0)
       if (newValue < 1 || newValue > 5) {
-        return result(false, "Invalid tier. Expected a value between 1 and 5.");
+        return result(false, "Invalid tier. Expected a value between 1 and 5.")
       }
-      tileEntity.setCatalystTypeForRecipesWithoutCatalyst(newValue);
+      tileEntity.setCatalystTypeForRecipesWithoutCatalyst(newValue)
       result(true)
     }
   }
