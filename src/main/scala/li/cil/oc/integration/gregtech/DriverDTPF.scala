@@ -35,6 +35,7 @@ object DriverDTPF extends SidedBlock {
     @Callback(doc = "function(enabled:boolean):boolean -- Sets whether this block has convergence enabled.")
     def setConvergenceEnabled(context: Context, args: Arguments): Array[AnyRef] = {
       tileEntity.setConvergenceStatus(args.checkBoolean(0))
+      tileEntity.markDirty()
       result(true)
     }
 
