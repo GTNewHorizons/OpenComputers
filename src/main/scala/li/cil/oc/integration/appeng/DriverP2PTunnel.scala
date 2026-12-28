@@ -1,21 +1,25 @@
 package li.cil.oc.integration.appeng
 
-import appeng.api.parts.IPartHost
+import appeng.api.AEApi
+import appeng.api.config.SecurityPermissions
+import appeng.api.parts.{IPartHost, IPartItem, PartItemStack}
 import appeng.me.GridAccessException
-import appeng.items.parts.ItemMultiPart
-import appeng.parts.p2p.PartP2PTunnel
-import com.glodblock.github.loader.ItemAndBlockHolder
+import appeng.parts.p2p.{PartP2PTunnel, PartP2PTunnelNormal}
+import li.cil.oc.Settings
 import li.cil.oc.api.driver
 import li.cil.oc.api.driver.{EnvironmentProvider, NamedBlock}
 import li.cil.oc.api.machine.{Arguments, Callback, Context}
-import li.cil.oc.integration.{ManagedTileEntityEnvironment, Mods}
+import li.cil.oc.integration.ManagedTileEntityEnvironment
 import li.cil.oc.integration.appeng.internal.PartEnvironmentBase
 import li.cil.oc.util.ExtendedArguments._
 import li.cil.oc.util.ResultWrapper.result
+import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.item.ItemStack
-import net.minecraft.world.World
+import net.minecraft.world.{World, WorldServer}
+import net.minecraftforge.common.util.FakePlayerFactory
 import net.minecraftforge.common.util.ForgeDirection
 
+import java.util.Locale
 import scala.reflect.ClassTag
 
 object DriverP2PTunnel extends driver.SidedBlock {
@@ -32,19 +36,41 @@ object DriverP2PTunnel extends driver.SidedBlock {
     new Environment(world.getTileEntity(x, y, z).asInstanceOf[IPartHost])
 
   private def isP2PStack(stack: ItemStack): Boolean =
-    stack != null && (isFluidP2PInterface(stack) ||
-      stack.getItem == ItemMultiPart.instance &&
-        ItemMultiPart.instance.getTypeByStack(stack).name().startsWith("P2PTunnel"))
+    stack != null && (stack.getItem match {
+      case item: IPartItem => item.createPartFromItemStack(stack).isInstanceOf[PartP2PTunnel[_]]
+      case _ => false
+    })
 
-  private def isFluidP2PInterface(stack: ItemStack): Boolean =
-    Mods.Ae2Fc.isAvailable && stack.getItem == ItemAndBlockHolder.FLUID_INTERFACE_P2P
-
-  // AE2 PartP2PTunnel.setOutput is private
-  private lazy val setOutputMethod = {
-    val m = classOf[PartP2PTunnel[_]].getDeclaredMethod("setOutput", java.lang.Boolean.TYPE)
-    m.setAccessible(true)
-    m
+  private lazy val tunnelTypes = {
+    val parts = AEApi.instance.definitions.parts
+    Map(
+      "tunnelme" -> parts.p2PTunnelME,
+      "redstone" -> parts.p2PTunnelRedstone,
+      "items" -> parts.p2PTunnelItems,
+      "liquids" -> parts.p2PTunnelLiquids,
+      "ic2power" -> parts.p2PTunnelEU,
+      "rfpower" -> parts.p2PTunnelRF,
+      "light" -> parts.p2PTunnelLight,
+      "sound" -> parts.p2PTunnelSound,
+      "opencomputers" -> parts.p2PTunnelOpenComputers,
+      "pressure" -> parts.p2PTunnelPneumaticCraft,
+      "gt5power" -> parts.p2PTunnelGregtech)
   }
+
+  private def raw(tunnel: PartP2PTunnel[_]) =
+    tunnel.asInstanceOf[PartP2PTunnel[_ <: PartP2PTunnel[_ <: AnyRef]]]
+
+  private def withPlayer(tunnel: PartP2PTunnel[_])(action: EntityPlayer => Array[AnyRef]): Array[AnyRef] =
+    try {
+      val world = tunnel.getTile.getWorldObj.asInstanceOf[WorldServer]
+      val player = FakePlayerFactory.get(world, Settings.get.fakePlayerProfile)
+      val security = tunnel.getProxy.getSecurity
+      if (security.isAvailable && !security.hasPermission(player, SecurityPermissions.BUILD))
+        result(Unit, "ae2 network permission denied")
+      else action(player)
+    } catch {
+      case _: GridAccessException => result(Unit, "ae2 network grid access denied")
+    }
 
   final class Environment(val host: IPartHost)(implicit val tag: ClassTag[PartP2PTunnel[_]])
     extends ManagedTileEntityEnvironment[IPartHost](host, "p2p")
@@ -53,29 +79,62 @@ object DriverP2PTunnel extends driver.SidedBlock {
     override def preferredName = "p2p"
     override def priority = -1
 
-    @Callback(doc = "function(side:number):string -- Returns the type of the P2P tunnel on the given side (PartP2PTunnelME, PartP2PItems, PartP2PLiquids, ...).")
-    def getTunnelType(context: Context, args: Arguments): Array[AnyRef] = {
-      result(getPart(args.checkSideAny(0)).getClass.getSimpleName)
+    @Callback(doc = "function(side:number):string -- Returns the type of the P2P tunnel on the given side (tunnelme, items, liquids, ...).")
+    def getP2PType(context: Context, args: Arguments): Array[AnyRef] = {
+      result(getPart(args.checkSideAny(0)).getClass.getSimpleName.stripPrefix("PartP2P").toLowerCase(Locale.ROOT))
     }
 
     @Callback(doc = "function(side:number):boolean -- Returns whether the P2P tunnel on the given side is an output")
     def isP2POutput(context: Context, args: Arguments): Array[AnyRef] =
       result(getPart(args.checkSideAny(0)).isOutput)
 
-    @Callback(doc = "function(side:number, output:boolean):boolean -- Sets the P2P tunnel on the given side as output (true) or input (false) and rebinds it")
-    def setOutput(context: Context, args: Arguments): Array[AnyRef] = {
+    @Callback(doc = "function(side:number[, frequency:number]):number -- Makes the P2P tunnel on the given side an input and returns its frequency (a new one if omitted).")
+    def setP2PInput(context: Context, args: Arguments): Array[AnyRef] = {
       val tunnel = getPart(args.checkSideAny(0))
-      val output = args.checkBoolean(1)
-      try {
-        val cache = tunnel.getProxy.getP2P
+      val freq = args.optLong(1, 0L)
+      withPlayer(tunnel) { player =>
+        val existing = if (freq == 0) null else tunnel.getProxy.getP2P.getInput(freq)
+        if (existing != null && existing != tunnel) result(Unit, "p2p frequency already has an input")
+        else {
+          val input = tunnel.convertToInput(player, null)
+          if (freq != 0 && input.getFrequency != freq) {
+            input.getProxy.getP2P.updateFreq(raw(input), freq)
+            input.getHost.markForSave()
+          }
+          result(input.getFrequency)
+        }
+      }
+    }
+
+    @Callback(doc = "function(side:number, frequency:number):boolean -- Makes the P2P tunnel on the given side an output of the given frequency.")
+    def setP2POutput(context: Context, args: Arguments): Array[AnyRef] = {
+      val tunnel = getPart(args.checkSideAny(0))
+      val freq = args.checkLong(1)
+      if (freq == 0) throw new IllegalArgumentException("frequency cannot be 0, use unbindP2P")
+      withPlayer(tunnel) { player =>
+        result(tunnel.convertToOutput(player, tunnel.getItemStack(PartItemStack.Wrench), freq) != null)
+      }
+    }
+
+    @Callback(doc = "function(side:number, type:string):boolean -- Changes the type of the P2P tunnel on the given side (same as getP2PType), keeping direction and frequency.")
+    def setP2PType(context: Context, args: Arguments): Array[AnyRef] = {
+      val tunnel = getPart(args.checkSideAny(0))
+      val definition = tunnelTypes.getOrElse(args.checkString(1).toLowerCase(Locale.ROOT),
+        throw new IllegalArgumentException("unknown tunnel type"))
+      val stack = definition.maybeStack(1).orNull
+      if (!tunnel.isInstanceOf[PartP2PTunnelNormal[_]]) result(Unit, "the type of this tunnel cannot be changed")
+      else if (stack == null) result(Unit, "tunnel type is disabled")
+      else withPlayer(tunnel) { player =>
+        // for the custom name
+        stack.setTagCompound(tunnel.getItemStack(PartItemStack.Wrench).getTagCompound)
         val freq = tunnel.getFrequency
-        val t = tunnel.asInstanceOf[PartP2PTunnel[_ <: PartP2PTunnel[_ <: AnyRef]]]
-        cache.unbind(t)
-        setOutputMethod.invoke(tunnel, java.lang.Boolean.valueOf(output))
-        if (freq != 0) cache.updateFreq(t, freq)
+        if (tunnel.isOutput && freq != 0) tunnel.convertToOutput(player, stack, freq)
+        else {
+          val input = tunnel.unbind(player).convertToInput(player, stack)
+          val cache = input.getProxy.getP2P
+          if (freq == 0) cache.unbind(raw(input)) else cache.updateFreq(raw(input), freq)
+        }
         result(true)
-      } catch {
-        case _: GridAccessException => result(false)
       }
     }
 
@@ -93,21 +152,15 @@ object DriverP2PTunnel extends driver.SidedBlock {
     }
 
     @Callback(doc = "function(side:number):number -- Returns the frequency of the P2P tunnel on the given side (0 if unlinked).")
-    def getFrequency(context: Context, args: Arguments): Array[AnyRef] =
+    def getP2PFrequency(context: Context, args: Arguments): Array[AnyRef] =
       result(getPart(args.checkSideAny(0)).getFrequency)
 
-    @Callback(doc = "function(side:number, frequency:number):boolean -- Sets the frequency of the P2P tunnel on the given side (0 to unlink).")
-    def setFrequency(context: Context, args: Arguments): Array[AnyRef] = {
+    @Callback(doc = "function(side:number):boolean -- Unlinks the P2P tunnel on the given side.")
+    def unbindP2P(context: Context, args: Arguments): Array[AnyRef] = {
       val tunnel = getPart(args.checkSideAny(0))
-      val freq = args.checkLong(1)
-      try {
-        val t = tunnel.asInstanceOf[PartP2PTunnel[_ <: PartP2PTunnel[_ <: AnyRef]]]
-        val cache = tunnel.getProxy.getP2P
-        // Frequency 0 unlinks
-        if (freq == 0) cache.unbind(t) else cache.updateFreq(t, freq)
+      withPlayer(tunnel) { player =>
+        tunnel.unbind(player)
         result(true)
-      } catch {
-        case _: GridAccessException => result(false)
       }
     }
   }
