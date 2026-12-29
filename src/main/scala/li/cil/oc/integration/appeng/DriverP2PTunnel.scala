@@ -130,19 +130,19 @@ object DriverP2PTunnel extends driver.SidedBlock {
       else withPlayer(tunnel) { player =>
         if (tunnel.hasCustomName) stack.setStackDisplayName(tunnel.getCustomName)
         val freq = tunnel.getFrequency
-        if (tunnel.isOutput && freq != 0) result(tunnel.convertToOutput(player, stack, freq) != null)
-        else {
-          val partHost = tunnel.getHost
-          val side = tunnel.getSide
-          val tile = tunnel.getTile
-          partHost.removePart(side, false)
-          partHost.getPart(partHost.addPart(stack, side, player)) match {
-            case input: PartP2PTunnel[_] =>
-              if (freq != 0) input.getProxy.getP2P.updateFreq(raw(input), freq)
-              Platform.notifyBlocksOfNeighbors(tile.getWorldObj, tile.xCoord, tile.yCoord, tile.zCoord)
-              result(true)
-            case _ => result(Unit, "failed to place the new tunnel")
-          }
+        val output = tunnel.isOutput
+        val partHost = tunnel.getHost
+        val side = tunnel.getSide
+        val tile = tunnel.getTile
+        partHost.removePart(side, false)
+        partHost.getPart(partHost.addPart(stack, side, player)) match {
+          case newTunnel: PartP2PTunnel[_] =>
+            newTunnel.output = output
+            newTunnel.onTunnelNetworkChange()
+            newTunnel.getProxy.getP2P.updateFreq(raw(newTunnel), freq)
+            Platform.notifyBlocksOfNeighbors(tile.getWorldObj, tile.xCoord, tile.yCoord, tile.zCoord)
+            result(true)
+          case _ => result(Unit, "failed to place the new tunnel")
         }
       }
     }
