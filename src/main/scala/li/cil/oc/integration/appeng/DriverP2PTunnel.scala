@@ -5,6 +5,7 @@ import appeng.api.config.SecurityPermissions
 import appeng.api.parts.{IPartHost, IPartItem, PartItemStack}
 import appeng.me.GridAccessException
 import appeng.parts.p2p.{PartP2PTunnel, PartP2PTunnelNormal}
+import appeng.util.Platform
 import li.cil.oc.Settings
 import li.cil.oc.api.driver
 import li.cil.oc.api.driver.{EnvironmentProvider, NamedBlock}
@@ -88,19 +89,20 @@ object DriverP2PTunnel extends driver.SidedBlock {
     def isP2POutput(context: Context, args: Arguments): Array[AnyRef] =
       result(getPart(args.checkSideAny(0)).isOutput)
 
-    @Callback(doc = "function(side:number[, frequency:number]):number -- Makes the P2P tunnel on the given side an input and returns its frequency (a new one if omitted).")
+    @Callback(doc = "function(side:number[, frequency:number]):number -- Makes the P2P tunnel on the given side an input and returns its frequency (a new one if omitted). Unbind an input before changing its frequency.")
     def setP2PInput(context: Context, args: Arguments): Array[AnyRef] = {
       val tunnel = getPart(args.checkSideAny(0))
       val freq = args.optLong(1, 0L)
       withPlayer(tunnel) { player =>
-        val existing = if (freq == 0) null else tunnel.getProxy.getP2P.getInput(freq)
-        if (existing != null && existing != tunnel) result(Unit, "p2p frequency already has an input")
+        if (!tunnel.isOutput && tunnel.getFrequency != 0) {
+          if (freq == 0 || freq == tunnel.getFrequency) result(tunnel.getFrequency)
+          else result(Unit, "cannot change the frequency of an input, unbind it first")
+        }
+        else if (freq != 0 && tunnel.getProxy.getP2P.getInput(freq) != null)
+          result(Unit, "p2p frequency already has an input")
         else {
           val input = tunnel.convertToInput(player, null)
-          if (freq != 0 && input.getFrequency != freq) {
-            input.getProxy.getP2P.updateFreq(raw(input), freq)
-            input.getHost.markForSave()
-          }
+          if (freq != 0) input.getProxy.getP2P.updateFreq(raw(input), freq)
           result(input.getFrequency)
         }
       }
@@ -116,7 +118,7 @@ object DriverP2PTunnel extends driver.SidedBlock {
       }
     }
 
-    @Callback(doc = "function(side:number, type:string):boolean -- Changes the type of the P2P tunnel on the given side (same as getP2PType), keeping direction and frequency.")
+    @Callback(doc = "function(side:number, type:string):boolean -- Changes the type of the P2P tunnel on the given side (same as getP2PType), keeping the frequency.")
     def setP2PType(context: Context, args: Arguments): Array[AnyRef] = {
       val tunnel = getPart(args.checkSideAny(0))
       val definition = tunnelTypes.getOrElse(args.checkString(1).toLowerCase(Locale.ROOT),
@@ -124,17 +126,24 @@ object DriverP2PTunnel extends driver.SidedBlock {
       val stack = definition.maybeStack(1).orNull
       if (!tunnel.isInstanceOf[PartP2PTunnelNormal[_]]) result(Unit, "the type of this tunnel cannot be changed")
       else if (stack == null) result(Unit, "tunnel type is disabled")
+      else if (stack.isItemEqual(tunnel.getItemStack(PartItemStack.Wrench))) result(true)
       else withPlayer(tunnel) { player =>
-        // for the custom name
-        stack.setTagCompound(tunnel.getItemStack(PartItemStack.Wrench).getTagCompound)
+        if (tunnel.hasCustomName) stack.setStackDisplayName(tunnel.getCustomName)
         val freq = tunnel.getFrequency
-        if (tunnel.isOutput && freq != 0) tunnel.convertToOutput(player, stack, freq)
+        if (tunnel.isOutput && freq != 0) result(tunnel.convertToOutput(player, stack, freq) != null)
         else {
-          val input = tunnel.unbind(player).convertToInput(player, stack)
-          val cache = input.getProxy.getP2P
-          if (freq == 0) cache.unbind(raw(input)) else cache.updateFreq(raw(input), freq)
+          val partHost = tunnel.getHost
+          val side = tunnel.getSide
+          val tile = tunnel.getTile
+          partHost.removePart(side, false)
+          partHost.getPart(partHost.addPart(stack, side, player)) match {
+            case input: PartP2PTunnel[_] =>
+              if (freq != 0) input.getProxy.getP2P.updateFreq(raw(input), freq)
+              Platform.notifyBlocksOfNeighbors(tile.getWorldObj, tile.xCoord, tile.yCoord, tile.zCoord)
+              result(true)
+            case _ => result(Unit, "failed to place the new tunnel")
+          }
         }
-        result(true)
       }
     }
 
