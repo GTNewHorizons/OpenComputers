@@ -89,7 +89,7 @@ object DriverP2PTunnel extends driver.SidedBlock {
     def isP2POutput(context: Context, args: Arguments): Array[AnyRef] =
       result(getPart(args.checkSideAny(0)).isOutput)
 
-    @Callback(doc = "function(side:number[, frequency:number]):number -- Makes the P2P tunnel on the given side an input and returns its frequency (a new one if omitted). Unbind an input before changing its frequency.")
+    @Callback(doc = "function(side:number[, frequency:number]):number -- Makes the P2P tunnel on the given side an input and returns its frequency (a new one if omitted). (To change an input frequency use unbindP2P first).")
     def setP2PInput(context: Context, args: Arguments): Array[AnyRef] = {
       val tunnel = getPart(args.checkSideAny(0))
       val freq = args.optLong(1, 0L)
