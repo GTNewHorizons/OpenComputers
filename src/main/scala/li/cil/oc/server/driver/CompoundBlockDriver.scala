@@ -1,10 +1,10 @@
 package li.cil.oc.server.driver
 
 import com.google.common.base.Strings
+import li.cil.oc.OpenComputers
 import li.cil.oc.api.driver
 import li.cil.oc.api.driver.NamedBlock
 import li.cil.oc.api.network.ManagedEnvironment
-import net.minecraft.block.Block
 import net.minecraft.inventory.IInventory
 import net.minecraft.item.Item
 import net.minecraft.item.ItemStack
@@ -45,7 +45,11 @@ class CompoundBlockDriver(val sidedBlocks: Array[driver.SidedBlock], val blocks:
       case _ => // No preferred name.
     }
     try world.getTileEntity(x, y, z) match {
-      case inventory: IInventory if !Strings.isNullOrEmpty(inventory.getInventoryName) && !hasNonAsciiLetters(inventory.getInventoryName) => return inventory.getInventoryName.stripPrefix("container.")
+      case inventory: IInventory =>
+        // Titles are read in English, so the component name is the same in every language.
+        val title = OpenComputers.proxy.inEnglish(inventory.getInventoryName)
+        if (!Strings.isNullOrEmpty(title) && !hasNonAsciiLetters(title)) return title.stripPrefix("container.")
+      case _ =>
     } catch {
       case _: Throwable =>
     }
@@ -59,8 +63,7 @@ class CompoundBlockDriver(val sidedBlocks: Array[driver.SidedBlock], val blocks:
           else None
       }
       if (stack.isDefined) {
-        val key = Block.blockRegistry.getNameForObject(block) + ":" + stack.get.getItemDamage
-        return englishNames.getOrElse(key, stack.get.getUnlocalizedName.stripPrefix("tile."))
+        return stack.get.getUnlocalizedName.stripPrefix("tile.")
       }
     } catch {
       case _: Throwable =>
@@ -74,53 +77,8 @@ class CompoundBlockDriver(val sidedBlocks: Array[driver.SidedBlock], val blocks:
     "component"
   }
 
-  // cleanName would turn a translated title into underscores.
+  // A title translated earlier and cached would turn into underscores in cleanName.
   private def hasNonAsciiLetters(name: String) = name.exists(c => c > 127 && Character.isLetter(c))
-
-  // English names for blocks with translated titles, by registry name and damage.
-  private lazy val englishNames = Map(
-    "Automagy:blockVisReader:0" -> "vis_reader",
-    "BuildCraft|Silicon:laserTableBlock:0" -> "assembly_table",
-    "BuildCraft|Silicon:laserTableBlock:1" -> "advanced_crafting_table",
-    "BuildCraft|Silicon:laserTableBlock:2" -> "integration_table",
-    "BuildCraft|Silicon:laserTableBlock:3" -> "charging_table",
-    "BuildCraft|Silicon:laserTableBlock:4" -> "programming_table",
-    "BuildCraft|Silicon:laserTableBlock:5" -> "stamping_table",
-    "compactkineticgenerators:BlockCkg:10" -> "high_kinetic_generator",
-    "compactkineticgenerators:BlockCkg:11" -> "extreme_kinetic_generator",
-    "compactkineticgenerators:BlockCkg:8" -> "low_kinetic_generator",
-    "compactkineticgenerators:BlockCkg:9" -> "medium_kinetic_generator",
-    "DraconicEvolution:draconiumChest:0" -> "draconic_chest",
-    "GalacticraftAmunRa:tile.machines2:0" -> "rocket_engine",
-    "GalacticraftAmunRa:tile.machines2:1" -> "ion_thruster",
-    "GalacticraftAmunRa:tile.machines3:1" -> "artificial_gravity_generator",
-    "GalacticraftAmunRa:tile.machines4:1" -> "hydroponics_unit",
-    "GalacticraftCore:tile.cargo:0" -> "cargo_loader",
-    "GalacticraftCore:tile.cargo:4" -> "cargo_unloader",
-    "GalacticraftCore:tile.distributor:0" -> "oxygen_distributor",
-    "GalacticraftCore:tile.fuelLoader:0" -> "fuel_loader",
-    "GalacticraftCore:tile.machine2:8" -> "oxygen_storage_module",
-    "GalacticraftCore:tile.machineTiered:0" -> "energy_storage_module",
-    "GalacticraftCore:tile.machineTiered:8" -> "energy_storage_cluster",
-    "GalacticraftCore:tile.oxygenCollector:0" -> "oxygen_collector",
-    "GalacticraftCore:tile.oxygenCompressor:0" -> "oxygen_compressor",
-    "GalacticraftCore:tile.oxygenCompressor:4" -> "oxygen_decompressor",
-    "GalacticraftCore:tile.sealer:0" -> "oxygen_sealer",
-    "GalacticraftCore:tile.solar:0" -> "basic_solar_panel",
-    "GalacticraftCore:tile.solar:4" -> "advanced_solar_panel",
-    "GalacticraftMars:tile.marsMachine:0" -> "terraformer",
-    "GalacticraftMars:tile.marsMachine:8" -> "launch_controller",
-    "GalacticraftMars:tile.marsMachineT2:4" -> "methane_synthesizer",
-    "GalacticraftMars:tile.marsMachineT2:8" -> "water_electrolyzer",
-    "GalacticraftMars:tile.telepadShort:0" -> "short_range_telepad",
-    "GalaxySpace:oxstoragemoduleT2:0" -> "advanced_oxygen_module",
-    "GalaxySpace:solarPanel:0" -> "hybrid_solar_panel",
-    "GalaxySpace:solarwindpanel:0" -> "solar_wind_panel",
-    "GalaxySpace:storagemoduleT3:0" -> "advanced_energy_cluster",
-    "Railcraft:machine.alpha:8" -> "rolling_machine",
-    "Railcraft:machine.gamma:10" -> "redstone_flux_loader",
-    "Railcraft:machine.gamma:11" -> "redstone_flux_unloader"
-  )
 
   private def cleanName(name: String) = {
     val safeStart = if (name.matches( """^[^a-zA-Z_]""")) "_" + name else name

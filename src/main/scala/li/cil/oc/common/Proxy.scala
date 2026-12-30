@@ -26,6 +26,9 @@ import scala.collection.convert.WrapAsScala._
 import scala.reflect.ClassTag
 
 class Proxy {
+  // Runs f with the game translating into en_US. A dedicated server has no other language.
+  def inEnglish[T](f: => T): T = f
+
   def preInit(e: FMLPreInitializationEvent) {
     checkForBrokenJavaVersion()
 

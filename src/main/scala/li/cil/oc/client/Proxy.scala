@@ -6,6 +6,8 @@ import cpw.mods.fml.common.FMLCommonHandler
 import cpw.mods.fml.common.event.FMLInitializationEvent
 import cpw.mods.fml.common.event.FMLPreInitializationEvent
 import cpw.mods.fml.common.network.NetworkRegistry
+import cpw.mods.fml.common.registry.LanguageRegistry
+import cpw.mods.fml.relauncher.ReflectionHelper
 import li.cil.oc.Constants
 import li.cil.oc.OpenComputers
 import li.cil.oc.Settings
@@ -34,11 +36,37 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.resources.IReloadableResourceManager
 import net.minecraft.client.resources.IResourceManager
 import net.minecraft.client.resources.IResourceManagerReloadListener
+import net.minecraft.client.resources.Locale
+import net.minecraft.util.StringTranslate
 import net.minecraftforge.client.MinecraftForgeClient
 import net.minecraftforge.common.MinecraftForge
 import org.lwjgl.opengl.GLContext
 
 private[oc] class Proxy extends CommonProxy {
+  private lazy val translator = ReflectionHelper.getPrivateValue[StringTranslate, StringTranslate](
+    classOf[StringTranslate], null.asInstanceOf[StringTranslate], "instance", "field_74817_a")
+
+  private lazy val translations = ReflectionHelper.findField(classOf[StringTranslate], "languageList", "field_74816_c")
+
+  // Built the way the game builds the table of the selected language.
+  private lazy val englishTranslations = {
+    val locale = new Locale()
+    locale.loadLocaleDataFiles(Minecraft.getMinecraft.getResourceManager, java.util.Collections.singletonList("en_US"))
+    val table = ReflectionHelper.getPrivateValue[java.util.Map[String, String], Locale](classOf[Locale], locale, "field_135032_a")
+    LanguageRegistry.instance.mergeLanguageTable(table, "en_US")
+    table
+  }
+
+  override def inEnglish[T](f: => T): T = {
+    val english = englishTranslations
+    // Translating synchronizes on the translator, so other threads wait while the table is swapped.
+    translator.synchronized {
+      val selected = translations.get(translator)
+      translations.set(translator, english)
+      try f finally translations.set(translator, selected)
+    }
+  }
+
   override def preInit(e: FMLPreInitializationEvent) {
     super.preInit(e)
 
