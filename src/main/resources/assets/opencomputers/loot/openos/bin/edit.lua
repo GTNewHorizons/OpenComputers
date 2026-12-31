@@ -1,9 +1,13 @@
+local core_cursor = require("core/cursor")
 local fs = require("filesystem")
 local keyboard = require("keyboard")
 local shell = require("shell")
 local term = require("term") -- TODO use tty and cursor position instead of global area and gpu
 local text = require("text")
 local unicode = require("unicode")
+
+-- These are loaded once they are used. Do it now, as running out of memory later would lose what was typed.
+local copyToClipboard, highlight = core_cursor.copy, core_cursor.highlight
 
 if not term.isAvailable() then
   return
@@ -33,6 +37,9 @@ elseif not fs.exists(filename) and readonly then
   return 1
 end
 
+-- Commands missing in the config file, their default keys are only used for them if nothing else is.
+local missing = {}
+
 local function loadConfig()
   -- Try to load user settings.
   local env = {}
@@ -41,7 +48,7 @@ local function loadConfig()
     pcall(config)
   end
   -- Fill in defaults.
-  env.keybinds = env.keybinds or {
+  local defaults = {
     left = {{"left"}},
     right = {{"right"}},
     up = {{"up"}},
@@ -50,6 +57,14 @@ local function loadConfig()
     eol = {{"end"}},
     pageUp = {{"pageUp"}},
     pageDown = {{"pageDown"}},
+    wordLeft = {{"control", "left"}},
+    wordRight = {{"control", "right"}},
+    top = {{"control", "home"}},
+    bottom = {{"control", "end"}},
+
+    selectAll = {{"control", "a"}},
+    copy = {{"control", "c"}},
+    cutSelection = {{"control", "x"}},
 
     backspace = {{"back"}, {"shift", "back"}},
     delete = {{"delete"}},
@@ -63,6 +78,15 @@ local function loadConfig()
     cut = {{"control", "k"}},
     uncut = {{"control", "u"}}
   }
+  if type(env.keybinds) ~= "table" then
+    env.keybinds = {}
+  end
+  for command, keybinds in pairs(defaults) do
+    if env.keybinds[command] == nil then
+      env.keybinds[command] = keybinds
+      missing[command] = true
+    end
+  end
   -- Generate config file if it didn't exist.
   if not config then
     local root = fs.get("/")
@@ -93,6 +117,9 @@ local cutBuffer = {}
 -- cutting is true while we're in a cutting operation and set to false when cursor changes lines
 -- basically, whenever you change lines, the cutting operation ends, so the next time you cut a new buffer will be created
 local cutting = false
+
+-- where selecting text started, the cursor is where it ends
+local mark
 
 local getKeyBindHandler -- forward declaration for refind()
 
@@ -171,13 +198,17 @@ local function isWideAtPosition(line, x)
   return unicode.isWide(char), unicode.wlen(prefix) == x
 end
 
-local function drawLine(x, y, w, h, lineNr)
+-- Draws what is visible of a line, or of the given columns of it.
+local function drawLine(x, y, w, h, lineNr, first, last)
   local yLocal = lineNr - scrollY
-  if yLocal > 0 and yLocal <= h then
-    local str = removePrefix(buffer[lineNr] or "", scrollX)
-    str = unicode.wlen(str) > w and unicode.wtrunc(str, w + 1) or str
-    str = text.padRight(str, w)
-    gpu.set(x, y - 1 + lineNr - scrollY, str)
+  first = math.max(first or 1, scrollX + 1)
+  last = math.min(last or math.huge, scrollX + w)
+  if yLocal > 0 and yLocal <= h and first <= last then
+    local length = last - first + 1
+    local str = removePrefix(buffer[lineNr] or "", first - 1)
+    str = unicode.wlen(str) > length and unicode.wtrunc(str, length + 1) or str
+    str = text.padRight(str, length)
+    gpu.set(x - 1 + first - scrollX, y - 1 + yLocal, str)
   end
 end
 
@@ -200,10 +231,55 @@ local function getNormalizedCursor()
   return cbx, cby
 end
 
+-- The first position in the selected text and the one after it, nothing if none is selected.
+local function getSelection()
+  if mark then
+    local cbx, cby = getNormalizedCursor()
+    local mbx, mby = mark[1], mark[2]
+    if mby < cby or mby == cby and mbx < cbx then
+      return mbx, mby, cbx, cby
+    elseif mby ~= cby or mbx ~= cbx then
+      return cbx, cby, mbx, mby
+    end
+  end
+end
+
+-- Draws lines again, with what is selected in them highlighted.
+local function redraw(first, last)
+  local x, y, w, h = getArea()
+  first, last = math.max(first, scrollY + 1), math.min(last, scrollY + h)
+  for lineNr = first, last do
+    drawLine(x, y, w, h, lineNr)
+  end
+  local fbx, fby, lbx, lby = getSelection()
+  if fbx then
+    highlight(function()
+      for lineNr = math.max(first, fby), math.min(last, lby) do
+        -- One more than there is in the line stands for the line break.
+        drawLine(x, y, w, h, lineNr, lineNr == fby and fbx or 1,
+          lineNr == lby and lbx - 1 or unicode.wlen(buffer[lineNr]) + 1)
+      end
+    end)
+  end
+end
+
+local function unselect()
+  local fbx, fby, lbx, lby = getSelection()
+  mark = nil
+  if fbx then
+    redraw(fby, lby)
+  end
+  return fbx, fby, lbx, lby
+end
+
 local function setCursor(nbx, nby)
   local x, y, w, h = getArea()
   nbx, nby = math.floor(nbx), math.floor(nby)
   nby = math.max(1, math.min(#buffer, nby))
+  local _, cby = getCursor()
+  if nby ~= cby then
+    cutting = false
+  end
 
   local ncy = nby - scrollY
   if ncy > h then
@@ -258,31 +334,6 @@ local function setCursor(nbx, nby)
   gpu.set(x + w - #locstring, y + h, locstring)
 end
 
-local function highlight(bx, by, length, enabled)
-  local x, y, w, h = getArea()
-  local cx, cy = bx - scrollX, by - scrollY
-  cx = math.max(1, math.min(w, cx))
-  cy = math.max(1, math.min(h, cy))
-  length = math.max(1, math.min(w - cx, length))
-
-  local fg, fgp = gpu.getForeground()
-  local bg, bgp = gpu.getBackground()
-  if enabled then
-    gpu.setForeground(bg, bgp)
-    gpu.setBackground(fg, fgp)
-  end
-  local indexFrom = lengthToChars(buffer[by], bx)
-  local value = unicode.sub(buffer[by], indexFrom)
-  if unicode.wlen(value) > length then
-    value = unicode.wtrunc(value, length + 1)
-  end
-  gpu.set(x - 1 + cx, y - 1 + cy, value)
-  if enabled then
-    gpu.setForeground(fg, fgp)
-    gpu.setBackground(bg, bgp)
-  end
-end
-
 local function home()
   local _, cby = getCursor()
   setCursor(1, cby)
@@ -325,13 +376,35 @@ local function right(n)
   end
 end
 
+-- Anything that isn't ASCII may be part of a word.
+local word, gap = "[%w_\128-\255]*", "[^%w_\128-\255]*"
+
+local function wordLeft()
+  local cbx, cby = getNormalizedCursor()
+  local before = unicode.sub(line(), 1, lengthToChars(line(), cbx) - 1)
+  if before == "" then
+    left()
+  else
+    setCursor(unicode.wlen(before:sub(1, before:find(word .. gap .. "$") - 1)) + 1, cby)
+  end
+end
+
+local function wordRight()
+  local cbx, cby = getNormalizedCursor()
+  local after = unicode.sub(line(), lengthToChars(line(), cbx))
+  if after == "" then
+    right()
+  else
+    setCursor(cbx + unicode.wlen(after:match("^" .. word .. gap)), cby)
+  end
+end
+
 local function up(n)
   n = n or 1
   local cbx, cby = getCursor()
   if cby > 1 then
     setCursor(cbx, cby - n)
   end
-  cutting = false
 end
 
 local function down(n)
@@ -340,7 +413,49 @@ local function down(n)
   if cby < #buffer then
     setCursor(cbx, cby + n)
   end
-  cutting = false
+end
+
+-- Moves the cursor, which either selects what is on the way or ends the selection.
+local function move(selecting, func, ...)
+  local cbx, cby = getNormalizedCursor()
+  local lastScrollX = scrollX
+  if selecting then
+    mark = mark or {cbx, cby}
+  else
+    local fbx, fby, lbx, lby = unselect()
+    if fbx and func == left then
+      return setCursor(fbx, fby)
+    elseif fbx and func == right then
+      return setCursor(lbx, lby)
+    end
+  end
+  func(...)
+  if selecting then
+    local _, nby = getCursor()
+    if scrollX == lastScrollX then
+      redraw(math.min(cby, nby), math.max(cby, nby))
+    else
+      redraw(1, #buffer)
+    end
+  end
+end
+
+-- Returns whether there was anything to delete.
+local function deleteSelection()
+  local fbx, fby, lbx, lby = getSelection()
+  mark = nil
+  if not fbx then
+    return false
+  end
+  buffer[fby] = unicode.sub(buffer[fby], 1, lengthToChars(buffer[fby], fbx) - 1) ..
+                unicode.sub(buffer[lby], lengthToChars(buffer[lby], lbx))
+  for lineNr = fby + 1, #buffer do
+    buffer[lineNr] = buffer[lineNr + lby - fby]
+  end
+  setCursor(fbx, fby)
+  redraw(fby, fby == lby and fby or math.huge)
+  setStatus(helpStatusText())
+  return true
 end
 
 local function delete(fullRow)
@@ -386,6 +501,7 @@ local function insert(value)
   if not value or unicode.len(value) < 1 then
     return
   end
+  deleteSelection()
   term.setCursorBlink(false)
   local cbx, cby = getCursor()
   local x, y, w, h = getArea()
@@ -399,6 +515,7 @@ local function insert(value)
 end
 
 local function enter()
+  deleteSelection()
   term.setCursorBlink(false)
   local _, cy = term.getCursor()
   local cbx, cby = getCursor()
@@ -415,12 +532,12 @@ local function enter()
   end
   setCursor(1, cby + 1)
   setStatus(helpStatusText())
-  cutting = false
 end
 
 local findText = ""
 
 local function find()
+  unselect()
   local _, _, _, h = getArea()
   local cbx, cby = getCursor()
   local ibx, iby = cbx, cby
@@ -442,7 +559,8 @@ local function find()
         sx = unicode.wlen(string.sub(buffer[sy], 1, sx - 1)) + 1
         cbx, cby = sx, sy
         setCursor(cbx, cby)
-        highlight(cbx, cby, unicode.wlen(findText), true)
+        mark = {cbx + unicode.wlen(findText), cby}
+        redraw(cby, cby)
       end
     end
     term.setCursor(7 + unicode.wlen(findText), h + 1)
@@ -451,7 +569,8 @@ local function find()
     local _, address, char, code = term.pull("key_down")
     if address == term.keyboard() then
       local handler, name = getKeyBindHandler(code)
-      highlight(cbx, cby, unicode.wlen(findText), false)
+      mark = nil
+      redraw(cby, cby)
       if name == "newline" then
         break
       elseif name == "close" then
@@ -471,6 +590,7 @@ local function find()
 end
 
 local function cut()
+  unselect()
   if not cutting then
     cutBuffer = {}
   end
@@ -482,10 +602,27 @@ local function cut()
 end
 
 local function uncut()
+  unselect()
   home()
   for _, line in ipairs(cutBuffer) do
     insert(line)
     enter()
+  end
+end
+
+-- Returns whether the player has the selected text in their clipboard now.
+local function copy()
+  local fbx, fby, lbx, lby = getSelection()
+  if fbx then
+    local copied, reason = copyToClipboard(function()
+      local last = buffer[lby]
+      return unicode.sub(table.concat(buffer, "\n", fby, lby),
+        lengthToChars(buffer[fby], fbx), lengthToChars(last, lbx) - unicode.len(last) - 2)
+    end)
+    if not copied then
+      setStatus(reason)
+    end
+    return copied
   end
 end
 
@@ -506,19 +643,39 @@ local keyBindHandlers = {
     local _, _, _, h = getArea()
     down(h - 1)
   end,
+  wordLeft = wordLeft,
+  wordRight = wordRight,
+  top = function()
+    setCursor(1, 1)
+  end,
+  bottom = function()
+    setCursor(math.huge, #buffer)
+  end,
+
+  selectAll = function()
+    mark = {1, 1}
+    setCursor(math.huge, #buffer)
+    redraw(1, #buffer)
+  end,
+  copy = copy,
+  cutSelection = function()
+    if copy() and not readonly then
+      deleteSelection()
+    end
+  end,
 
   backspace = function()
-    if not readonly and left() then
+    if not readonly and not deleteSelection() and left() then
       delete()
     end
   end,
   delete = function()
-    if not readonly then
+    if not readonly and not deleteSelection() then
       delete()
     end
   end,
   deleteLine = function()
-    if not readonly then
+    if not readonly and not deleteSelection() then
       delete(true)
     end
   end,
@@ -584,16 +741,23 @@ local keyBindHandlers = {
   uncut = uncut
 }
 
-getKeyBindHandler = function(code)
+-- Commands that select text while shift is held.
+local movements = {
+  left = true, right = true, up = true, down = true, home = true, eol = true, pageUp = true, pageDown = true,
+  wordLeft = true, wordRight = true, top = true, bottom = true
+}
+
+getKeyBindHandler = function(code, selecting)
   if type(config.keybinds) ~= "table" then return end
   -- Look for matches, prefer more 'precise' keybinds, e.g. prefer
   -- ctrl+del over del.
   local result, resultName, resultWeight = nil, nil, 0
   for command, keybinds in pairs(config.keybinds) do
-    if type(keybinds) == "table" and keyBindHandlers[command] then
+    if type(keybinds) == "table" and keyBindHandlers[command] and (movements[command] or not selecting) then
       for _, keybind in ipairs(keybinds) do
         if type(keybind) == "table" then
-          local alt, control, shift, key = false, false, false
+          local weight = missing[command] and #keybind - 0.5 or #keybind
+          local alt, control, shift, key = false, false, selecting or false
           for _, value in ipairs(keybind) do
             if value == "alt" then alt = true
             elseif value == "control" then control = true
@@ -605,9 +769,9 @@ getKeyBindHandler = function(code)
              (control == not not keyboard.isControlDown(keyboardAddress)) and
              (shift   == not not keyboard.isShiftDown(keyboardAddress)) and
              code == keyboard.keys[key] and
-             #keybind > resultWeight
+             weight > resultWeight
           then
-            resultWeight = #keybind
+            resultWeight = weight
             resultName = command
             result = keyBindHandlers[command]
           end
@@ -615,14 +779,21 @@ getKeyBindHandler = function(code)
       end
     end
   end
-  return result, resultName
+  if not result and code == keyboard.keys.numpadenter then
+    return getKeyBindHandler(keyboard.keys.enter, selecting)
+  elseif not result and not selecting and keyboard.isShiftDown() then
+    return getKeyBindHandler(code, true)
+  end
+  return result, resultName, selecting
 end
 
 -------------------------------------------------------------------------------
 
 local function onKeyDown(char, code)
-  local handler = getKeyBindHandler(code)
-  if handler then
+  local handler, name, selecting = getKeyBindHandler(code)
+  if movements[name] then
+    move(selecting, handler)
+  elseif handler then
     handler()
   elseif readonly and code == keyboard.keys.q then
     running = false
@@ -706,10 +877,10 @@ while running do
       arg1 = arg1 - x + 1
       arg2 = arg2 - y + 1
       if arg1 >= 1 and arg2 >= 1 and arg1 <= w and arg2 <= h then
-        onClick(arg1, arg2)
+        move(event == "drag", onClick, arg1, arg2)
       end
     elseif event == "scroll" then
-      onScroll(arg3)
+      move(false, onScroll, arg3)
     else
       blink = false
     end

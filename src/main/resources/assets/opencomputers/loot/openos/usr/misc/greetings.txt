@@ -9,7 +9,8 @@ Internet Cards can be used to make HTTP requests and open raw TCP connections.
 If you crafted something by mistake or don't need it any longer, throw it into a disassembler.
 Have a look at the code of the built-in programs for examples on how to use the APIs.
 Most programs can be interrupted by pressing Ctrl+Alt+C.
-Paste the contents of the clipboard using the middle mouse button or a configurable key (default: insert).
+Paste the contents of the clipboard using Ctrl+V or the middle mouse button.
+Hold Shift while moving the cursor to select what you typed, then copy it using Ctrl+C.
 Computers will consume less power while idling - i.e. when os.sleep(n > 0.05) is called.
 Screens will consume more power the more lit characters they display.
 Most blocks act as 'cables' - use relays and power distributors to create separate networks.
