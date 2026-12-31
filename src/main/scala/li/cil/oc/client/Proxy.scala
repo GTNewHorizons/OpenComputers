@@ -34,13 +34,17 @@ import li.cil.oc.common.{Proxy => CommonProxy}
 import li.cil.oc.util.Audio
 import net.minecraft.client.Minecraft
 import net.minecraft.client.resources.IReloadableResourceManager
+import net.minecraft.client.resources.IResource
 import net.minecraft.client.resources.IResourceManager
 import net.minecraft.client.resources.IResourceManagerReloadListener
-import net.minecraft.client.resources.Locale
+import net.minecraft.util.ResourceLocation
 import net.minecraft.util.StringTranslate
 import net.minecraftforge.client.MinecraftForgeClient
 import net.minecraftforge.common.MinecraftForge
 import org.lwjgl.opengl.GLContext
+
+import java.io.IOException
+import scala.collection.convert.WrapAsScala._
 
 private[oc] class Proxy extends CommonProxy {
   private lazy val translator = ReflectionHelper.getPrivateValue[StringTranslate, StringTranslate](
@@ -48,16 +52,27 @@ private[oc] class Proxy extends CommonProxy {
 
   private lazy val translations = ReflectionHelper.findField(classOf[StringTranslate], "languageList", "field_74816_c")
 
-  // Built the way the game builds the table of the selected language.
+  // Read by hand, as Angelica hooks Locale.loadLocaleDataFiles to remember the selected languages.
   private lazy val englishTranslations = {
-    val locale = new Locale()
-    locale.loadLocaleDataFiles(Minecraft.getMinecraft.getResourceManager, java.util.Collections.singletonList("en_US"))
-    val table = ReflectionHelper.getPrivateValue[java.util.Map[String, String], Locale](classOf[Locale], locale, "field_135032_a")
+    val resources = Minecraft.getMinecraft.getResourceManager
+    val table = new java.util.HashMap[String, String]
+    for (domain <- resources.getResourceDomains) {
+      val location = new ResourceLocation(domain.asInstanceOf[String], "lang/en_US.lang")
+      try {
+        for (resource <- resources.getAllResources(location)) {
+          val stream = resource.asInstanceOf[IResource].getInputStream
+          try table.putAll(StringTranslate.parseLangFile(stream)) finally stream.close()
+        }
+      } catch {
+        case _: IOException => // This domain has no English file.
+      }
+    }
     LanguageRegistry.instance.mergeLanguageTable(table, "en_US")
     table
   }
 
   override def inEnglish[T](f: => T): T = {
+    if (Minecraft.getMinecraft.getLanguageManager.getCurrentLanguage.getLanguageCode == "en_US") return f
     val english = englishTranslations
     // Translating synchronizes on the translator, so other threads wait while the table is swapped.
     translator.synchronized {
