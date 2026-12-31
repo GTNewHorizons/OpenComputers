@@ -1,6 +1,7 @@
 package li.cil.oc.server.driver
 
 import com.google.common.base.Strings
+import li.cil.oc.OpenComputers
 import li.cil.oc.api.driver
 import li.cil.oc.api.driver.NamedBlock
 import li.cil.oc.api.network.ManagedEnvironment
@@ -44,7 +45,11 @@ class CompoundBlockDriver(val sidedBlocks: Array[driver.SidedBlock], val blocks:
       case _ => // No preferred name.
     }
     try world.getTileEntity(x, y, z) match {
-      case inventory: IInventory if !Strings.isNullOrEmpty(inventory.getInventoryName) => return inventory.getInventoryName.stripPrefix("container.")
+      case inventory: IInventory =>
+        // Titles are read in English, so the component name is the same in every language.
+        val title = OpenComputers.proxy.inEnglish(inventory.getInventoryName)
+        if (!Strings.isNullOrEmpty(title) && !hasNonAsciiLetters(title)) return title.stripPrefix("container.")
+      case _ =>
     } catch {
       case _: Throwable =>
     }
@@ -71,6 +76,9 @@ class CompoundBlockDriver(val sidedBlocks: Array[driver.SidedBlock], val blocks:
     }
     "component"
   }
+
+  // A title translated earlier and cached would turn into underscores in cleanName.
+  private def hasNonAsciiLetters(name: String) = name.exists(c => c > 127 && Character.isLetter(c))
 
   private def cleanName(name: String) = {
     val safeStart = if (name.matches( """^[^a-zA-Z_]""")) "_" + name else name

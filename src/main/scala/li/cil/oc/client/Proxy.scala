@@ -6,6 +6,8 @@ import cpw.mods.fml.common.FMLCommonHandler
 import cpw.mods.fml.common.event.FMLInitializationEvent
 import cpw.mods.fml.common.event.FMLPreInitializationEvent
 import cpw.mods.fml.common.network.NetworkRegistry
+import cpw.mods.fml.common.registry.LanguageRegistry
+import cpw.mods.fml.relauncher.ReflectionHelper
 import li.cil.oc.Constants
 import li.cil.oc.OpenComputers
 import li.cil.oc.Settings
@@ -32,13 +34,54 @@ import li.cil.oc.common.{Proxy => CommonProxy}
 import li.cil.oc.util.Audio
 import net.minecraft.client.Minecraft
 import net.minecraft.client.resources.IReloadableResourceManager
+import net.minecraft.client.resources.IResource
 import net.minecraft.client.resources.IResourceManager
 import net.minecraft.client.resources.IResourceManagerReloadListener
+import net.minecraft.util.ResourceLocation
+import net.minecraft.util.StringTranslate
 import net.minecraftforge.client.MinecraftForgeClient
 import net.minecraftforge.common.MinecraftForge
 import org.lwjgl.opengl.GLContext
 
+import java.io.IOException
+import scala.collection.convert.WrapAsScala._
+
 private[oc] class Proxy extends CommonProxy {
+  private lazy val translator = ReflectionHelper.getPrivateValue[StringTranslate, StringTranslate](
+    classOf[StringTranslate], null.asInstanceOf[StringTranslate], "instance", "field_74817_a")
+
+  private lazy val translations = ReflectionHelper.findField(classOf[StringTranslate], "languageList", "field_74816_c")
+
+  // Read by hand, as Angelica hooks Locale.loadLocaleDataFiles to remember the selected languages.
+  private lazy val englishTranslations = {
+    val resources = Minecraft.getMinecraft.getResourceManager
+    val table = new java.util.HashMap[String, String]
+    for (domain <- resources.getResourceDomains) {
+      val location = new ResourceLocation(domain.asInstanceOf[String], "lang/en_US.lang")
+      try {
+        for (resource <- resources.getAllResources(location)) {
+          val stream = resource.asInstanceOf[IResource].getInputStream
+          try table.putAll(StringTranslate.parseLangFile(stream)) finally stream.close()
+        }
+      } catch {
+        case _: IOException => // This domain has no English file.
+      }
+    }
+    LanguageRegistry.instance.mergeLanguageTable(table, "en_US")
+    table
+  }
+
+  override def inEnglish[T](f: => T): T = {
+    if (Minecraft.getMinecraft.getLanguageManager.getCurrentLanguage.getLanguageCode == "en_US") return f
+    val english = englishTranslations
+    // Translating synchronizes on the translator, so other threads wait while the table is swapped.
+    translator.synchronized {
+      val selected = translations.get(translator)
+      translations.set(translator, english)
+      try f finally translations.set(translator, selected)
+    }
+  }
+
   override def preInit(e: FMLPreInitializationEvent) {
     super.preInit(e)
 
