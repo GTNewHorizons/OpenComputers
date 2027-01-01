@@ -10,12 +10,15 @@ import net.minecraftforge.event.entity.living.LivingEvent.LivingUpdateEvent
 import net.minecraftforge.event.entity.living.LivingFallEvent
 
 object HoverBootsHandler {
+  private final val HasHoverBootsTag = Settings.namespace + "hasHoverBoots"
+
   @SubscribeEvent
   def onLivingUpdate(e: LivingUpdateEvent): Unit = e.entity match {
     case player: EntityPlayer if !player.isInstanceOf[FakePlayer] =>
       val nbt = player.getEntityData
-      val hadHoverBoots = nbt.getBoolean(Settings.namespace + "hasHoverBoots")
-      val hasHoverBoots = !player.isSneaking && equippedArmor(player).exists(stack => stack.getItem match {
+      val hadHoverBoots = nbt.getBoolean(HasHoverBootsTag)
+      val stack = player.getEquipmentInSlot(1)
+      val hasHoverBoots = !player.isSneaking && stack != null && (stack.getItem match {
         case boots: HoverBoots =>
           Settings.get.ignorePower || {
             if (player.onGround && !player.capabilities.isCreativeMode && player.worldObj.getTotalWorldTime % Settings.get.tickFrequency == 0) {
@@ -29,7 +32,7 @@ object HoverBootsHandler {
         case _ => false
       })
       if (hasHoverBoots != hadHoverBoots) {
-        nbt.setBoolean(Settings.namespace + "hasHoverBoots", hasHoverBoots)
+        nbt.setBoolean(HasHoverBootsTag, hasHoverBoots)
         player.stepHeight = if (hasHoverBoots) 1f else 0.5f
       }
       if (hasHoverBoots && !player.onGround && player.fallDistance < 5 && player.motionY < 0) {
@@ -41,8 +44,8 @@ object HoverBootsHandler {
   @SubscribeEvent
   def onLivingJump(e: LivingJumpEvent): Unit = e.entity match {
     case player: EntityPlayer if !player.isInstanceOf[FakePlayer] && !player.isSneaking =>
-      equippedArmor(player).collectFirst {
-        case stack if stack.getItem.isInstanceOf[HoverBoots] =>
+      player.getEquipmentInSlot(1) match {
+        case stack if stack != null && stack.getItem.isInstanceOf[HoverBoots] =>
           val boots = stack.getItem.asInstanceOf[HoverBoots]
           val hoverJumpCost = -Settings.get.hoverBootJump
           val isCreative = Settings.get.ignorePower || player.capabilities.isCreativeMode
@@ -53,6 +56,7 @@ object HoverBootsHandler {
             else
               player.addVelocity(0, 0.4, 0)
           }
+        case _ => // Ignore.
       }
     case _ => // Ignore.
   }
@@ -60,8 +64,8 @@ object HoverBootsHandler {
   @SubscribeEvent
   def onLivingFall(e: LivingFallEvent): Unit = if (e.distance > 3) e.entity match {
     case player: EntityPlayer if !player.isInstanceOf[FakePlayer] =>
-      equippedArmor(player).collectFirst {
-        case stack if stack.getItem.isInstanceOf[HoverBoots] =>
+      player.getEquipmentInSlot(1) match {
+        case stack if stack != null && stack.getItem.isInstanceOf[HoverBoots] =>
           val boots = stack.getItem.asInstanceOf[HoverBoots]
           val hoverFallCost = -Settings.get.hoverBootAbsorb
           val isCreative = Settings.get.ignorePower || player.capabilities.isCreativeMode
@@ -69,9 +73,8 @@ object HoverBootsHandler {
             if (!isCreative) boots.charge(stack, hoverFallCost, simulate = false)
             e.distance *= 0.3f
           }
+        case _ => // Ignore.
       }
     case _ => // Ignore.
   }
-
-  private def equippedArmor(player: EntityPlayer) = (1 to 4).map(player.getEquipmentInSlot).filter(_ != null)
 }
