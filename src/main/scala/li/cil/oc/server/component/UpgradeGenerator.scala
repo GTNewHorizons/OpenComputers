@@ -48,6 +48,9 @@ class UpgradeGenerator(val host: EnvironmentHost with internal.Agent) extends pr
   @Callback(doc = """function([count:number]):boolean -- Tries to insert fuel from the selected slot into the generator's queue.""")
   def insert(context: Context, args: Arguments): Array[AnyRef] = {
     val count = args.optInteger(0, 64)
+    if (count <= 0) {
+      return result(true, 0)
+    }
     val stack = host.mainInventory.getStackInSlot(host.selectedSlot)
     if (stack == null || stack.stackSize == 0) return result(Unit, "selected slot is empty")
     if (!TileEntityFurnace.isItemFuel(stack)) {
