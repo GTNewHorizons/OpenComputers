@@ -4,6 +4,9 @@ import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.nbt.NBTTagCompound
 
 object PlayerUtils {
+  /** Removes path separators, as Minecraft and other mods use player names as file names. */
+  def cleanName(name: String): String = name.filterNot(c => c == '/' || c == '\\')
+
   def persistedData(player: EntityPlayer): NBTTagCompound = {
     val nbt = player.getEntityData
     if (!nbt.hasKey(EntityPlayer.PERSISTED_NBT_TAG)) {
