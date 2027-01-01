@@ -6,9 +6,8 @@ import appeng.api.networking.IGridNode
 import appeng.api.networking.crafting.{CraftingItemList, ICraftingLink, ICraftingRequester}
 import appeng.api.networking.crafting.{CraftingItemList, ICraftingLink}
 import appeng.api.networking.security.{BaseActionSource, IActionHost, MachineSource}
-import appeng.api.networking.storage.IBaseMonitor
 import appeng.api.storage.data.{IAEFluidStack, IAEItemStack, IAEStack, IItemList}
-import appeng.api.storage.{IMEInventory, IMEMonitor, IMEMonitorHandlerReceiver}
+import appeng.api.storage.{IMEInventory, IMEMonitor}
 import appeng.api.util.AECableType
 import appeng.me.cache.CraftingGridCache
 import appeng.me.cluster.implementations.CraftingCPUCluster
@@ -37,7 +36,6 @@ import net.minecraft.world.World
 import net.minecraftforge.common.DimensionManager
 import net.minecraftforge.fluids.{FluidRegistry, FluidStack}
 
-import java.lang
 import javax.annotation.Nonnull
 import scala.collection.convert.WrapAsJava._
 import scala.collection.convert.WrapAsScala._
@@ -633,38 +631,18 @@ object NetworkControl extends AETypes {
     }
   }
 
-  //noinspection ConvertNullInitializerToUnderscore
-  // Note: only IAEItemStack use the ConcurrentSkipListSet, and this has performance issues.
-  // Because AE2 storage doesn't support indexed access, but OC requires it for iteration.
-  // Creating a full snapshot for large networks to bridge this gap will introduce significant memory overhead and server-side lag.
-  private abstract class NetworkContents[T <: IAEStack[T] : ClassTag](var controller: TileEntity with IGridProxyable with IActionHost) extends AbstractValue with IMEMonitorHandlerReceiver[T] {
+  // Copied, because reading AE2's list from the computer thread can corrupt it.
+  private abstract class NetworkContents[T <: IAEStack[T] : ClassTag](var controller: TileEntity with IGridProxyable with IActionHost) extends AbstractValue {
     def this() = this(null)
 
-    private def getMonitor: Option[IMEMonitor[T]] = AEUtil.getMonitor[T](controller)
-
-    private var items: IItemList[T] = null
-    private var itemIterator: java.util.Iterator[T] = null
+    private val items: Array[T] = AEUtil.getMonitor[T](controller).map(_.getStorageList.iterator.map(_.copy()).toArray).orNull
     private var index = 0
 
-    private def updateItems(): Unit = {
-      val list: Option[IItemList[T]] = getMonitor.map(_.getStorageList)
-      items = list.orNull
-      if (items != null) {
-        itemIterator = items.toSorted.iterator
-        itemIterator.drop(index)
-      }
-    }
-
-    updateItems()
-    getMonitor.foreach(_.addListener(this, null))
-
     override def call(context: Context, arguments: Arguments): Array[AnyRef] = {
-      if (controller == null || itemIterator == null)
-        return null
-      if (!itemIterator.hasNext)
+      if (items == null || index >= items.length)
         return null
       index += 1
-      result(itemIterator.next())
+      result(items(index - 1))
     }
 
     override def load(nbt: NBTTagCompound): Unit = {
@@ -677,22 +655,6 @@ object NetworkControl extends AETypes {
       super.save(nbt)
       nbt.setInteger("index", index)
       saveController(controller, nbt)
-    }
-
-    private var valid = true
-
-    override def dispose(context: Context): Unit = {
-      valid = false
-    }
-
-    override def isValid(verificationToken: Any): Boolean = valid
-
-    override def onListUpdate(): Unit = {
-      updateItems()
-    }
-
-    override def postChange(monitor: IBaseMonitor[T], change: lang.Iterable[T], actionSource: BaseActionSource): Unit = {
-      updateItems()
     }
 
     override def toString = "{IAEStack Array}"
