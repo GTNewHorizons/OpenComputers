@@ -14,6 +14,10 @@ import scala.language.reflectiveCalls
 import scala.reflect.ClassTag
 
 object ExtendedNBT {
+  // A string tag can hold 65535 bytes, and a char takes up to three of them.
+  final val MaxStringLength = 65535 / 3
+
+  def limitString(value: String): String = value.take(MaxStringLength)
 
   implicit def toNbt(value: Boolean): NBTTagByte = new NBTTagByte(if (value) 1 else 0)
 
@@ -81,7 +85,7 @@ object ExtendedNBT {
       case value: Double => value
       case value: Array[Byte] => value
       case value: Array[Int] => value
-      case value: String => value
+      case value: String => limitString(value)
       case value: ItemStack => value
       case value: Map[String, _] => mapToNbtRecursively(value)
       case value: Iterable[_] =>
@@ -104,10 +108,12 @@ object ExtendedNBT {
     }
 
     val nbt = new NBTTagCompound
-    map.foreach { case (key, value) =>
-      val tag = valueToNbtRecursively(value)
-      if (tag != null)
-        nbt.setTag(key, tag);
+    map.foreach {
+      case (key, value: String) => nbt.setText(key, value)
+      case (key, value) =>
+        val tag = valueToNbtRecursively(value)
+        if (tag != null)
+          nbt.setTag(key, tag);
     }
     nbt
   }
@@ -270,6 +276,11 @@ object ExtendedNBT {
     }
 
     def setNewTagList(name: String, values: NBTBase*): NBTTagCompound = setNewTagList(name, values)
+
+    // Stores long text as bytes, Lua sees no difference.
+    def setText(name: String, value: String): Unit =
+      if (value.length > MaxStringLength) nbt.setByteArray(name, value.getBytes(Charsets.UTF_8))
+      else nbt.setString(name, value)
 
     def getDirection(name: String) = {
       nbt.getByte(name) match {

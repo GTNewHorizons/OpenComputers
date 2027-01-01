@@ -293,7 +293,7 @@ class TextBuffer(var width: Int, var height: Int, initialFormat: PackedColor.Col
 
     val b = new NBTTagList()
     for (i <- 0 until height) {
-      b.appendTag(new NBTTagString(lineToString(i)))
+      b.appendTag(new NBTTagString(ExtendedNBT.limitString(lineToString(i))))
     }
     nbt.setTag("buffer", b)
 
