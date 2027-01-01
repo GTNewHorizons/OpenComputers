@@ -87,7 +87,11 @@ object DriverFileSystem extends Item {
     }
   }
 
-  private def addressFromTag(tag: NBTTagCompound) =
+  /**
+   * Gets the address to use as the folder name from a file system's tag. An
+   * invalid address is replaced in the tag, so that the node loads the new one.
+   */
+  def addressFromTag(tag: NBTTagCompound) =
     if (tag.hasKey("node") && tag.getCompoundTag("node").hasKey("address")) {
       tag.getCompoundTag("node").getString("address") match {
         case UUIDVerifier(address) => address
