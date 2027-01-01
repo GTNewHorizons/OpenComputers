@@ -5,6 +5,7 @@ import codechicken.lib.raytracer.RayTracer
 import codechicken.lib.vec.BlockCoord
 import codechicken.lib.vec.Vector3
 import codechicken.multipart.TileMultipart
+import cpw.mods.fml.common.eventhandler.Event
 import cpw.mods.fml.common.eventhandler.SubscribeEvent
 import li.cil.oc.Constants
 import li.cil.oc.Settings
@@ -16,7 +17,9 @@ import net.minecraft.item.ItemBlock
 import net.minecraft.network.play.client.C08PacketPlayerBlockPlacement
 import net.minecraft.util.MovingObjectPosition
 import net.minecraftforge.common.MinecraftForge
+import net.minecraftforge.common.util.BlockSnapshot
 import net.minecraftforge.common.util.ForgeDirection
+import net.minecraftforge.event.ForgeEventFactory
 import net.minecraftforge.event.entity.player.PlayerDestroyItemEvent
 import net.minecraftforge.event.entity.player.PlayerInteractEvent
 import net.minecraftforge.event.entity.player.PlayerInteractEvent.Action
@@ -93,9 +96,9 @@ object EventHandler {
     val inside = Option(TileMultipart.getOrConvertTile(world, pos))
     val outside = Option(TileMultipart.getOrConvertTile(world, posOutside))
     inside match {
-      case Some(t) if t.canAddPart(part) && canAddPrint(t, part) => placeMultiPart(player, part, pos)
+      case Some(t) if t.canAddPart(part) && canAddPrint(t, part) => placeMultiPart(player, hit, part, pos)
       case _ => outside match {
-        case Some(t) if t.canAddPart(part) && canAddPrint(t, part) => placeMultiPart(player, part, posOutside)
+        case Some(t) if t.canAddPart(part) && canAddPrint(t, part) => placeMultiPart(player, hit, part, posOutside)
         case _ => false
       }
     }
@@ -115,13 +118,13 @@ object EventHandler {
     case _ => true
   }
 
-  protected def placeMultiPart(player: EntityPlayer, part: SimpleBlockPart, pos: BlockCoord) = {
+  protected def placeMultiPart(player: EntityPlayer, hit: MovingObjectPosition, part: SimpleBlockPart, pos: BlockCoord) = {
     val world = player.getEntityWorld
     if (world.isRemote) {
       player.swingItem()
       PacketSender.sendMultiPlace()
     }
-    else {
+    else if (mayPlace(player, hit, pos)) {
       TileMultipart.addPart(world, pos, part)
       world.playSoundEffect(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5,
         part.simpleBlock.stepSound.func_150496_b,
@@ -137,5 +140,17 @@ object EventHandler {
       }
     }
     true
+  }
+
+  // The client sends its own packet instead of a normal click, so the checks of a normal click have to run here
+  protected def mayPlace(player: EntityPlayer, hit: MovingObjectPosition, pos: BlockCoord): Boolean = {
+    val world = player.getEntityWorld
+    def click = ForgeEventFactory.onPlayerInteract(player, Action.RIGHT_CLICK_BLOCK, hit.blockX, hit.blockY, hit.blockZ, hit.sideHit, world)
+    def placement = ForgeEventFactory.onPlayerBlockPlace(player, BlockSnapshot.getBlockSnapshot(world, pos.x, pos.y, pos.z), ForgeDirection.getOrientation(hit.sideHit))
+    world.canMineBlock(player, hit.blockX, hit.blockY, hit.blockZ) &&
+      world.canMineBlock(player, pos.x, pos.y, pos.z) &&
+      player.canPlayerEdit(pos.x, pos.y, pos.z, hit.sideHit, player.getHeldItem) &&
+      click.useItem != Event.Result.DENY &&
+      !placement.isCanceled
   }
 }
