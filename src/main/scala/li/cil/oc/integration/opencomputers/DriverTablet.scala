@@ -9,6 +9,8 @@ import li.cil.oc.api.network.Visibility
 import li.cil.oc.common.Slot
 import li.cil.oc.common.item.Tablet
 import li.cil.oc.common.item.data.TabletData
+import li.cil.oc.server.component.Drive
+import li.cil.oc.util.ExtendedNBT._
 import net.minecraft.item.ItemStack
 import net.minecraft.nbt.NBTTagCompound
 import net.minecraftforge.common.util.Constants.NBT
@@ -28,7 +30,11 @@ object DriverTablet extends Item {
         case Some(environment) => environment.node match {
           case component: Component =>
             component.setVisibility(Visibility.Network)
-            environment.save(dataTag(stack))
+            environment match {
+              // Its contents are only loaded later, saving it now would overwrite them.
+              case _: Drive => dataTag(stack).setNewCompoundTag("node", component.save)
+              case _ => environment.save(dataTag(stack))
+            }
             environment
           case _ => null
         }

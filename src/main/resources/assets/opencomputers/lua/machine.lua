@@ -1025,7 +1025,12 @@ sandbox = {
     -- e.g. (1, 2) is only (1), the 2 is not returned
     -- this is critically important here because the 2nd return value from these
     -- debug methods is the value itself, which opens a door to exploit the sandbox
-    getlocal = function(...) return (debug.getlocal(...)) end,
+    getlocal = function(...)
+      local index = tonumber((select(type((...)) == "thread" and 3 or 2, ...)))
+      -- Lua 5.2 can't handle the lowest 32 bit integer, and larger numbers wrap around to it.
+      if index and not (index > -0x7FFFFFFF and index < 0x7FFFFFFF) then return nil end
+      return (debug.getlocal(...))
+    end,
     getupvalue = function(...) return (debug.getupvalue(...)) end,
   },
 

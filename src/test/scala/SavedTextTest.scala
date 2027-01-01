@@ -73,6 +73,13 @@ class SavedTextTest extends FlatSpec {
     saved(new Network.Packet("source", long, 1, Array("data"), 5).save).getString("data0") should be("data")
   }
 
+  it should "keep its destination" in {
+    for (destination <- Seq("target", "", null)) {
+      val packet = new Network.Packet("source", destination, 1, Array("data"), 5)
+      Network.newPacket(saved(packet.save)).destination should be(destination)
+    }
+  }
+
   "A text buffer" should "save very wide rows" in {
     val buffer = new TextBuffer(24000, 1, PackedColor.SingleBitFormat)
     buffer.fill(0, 0, 24000, 1, 0x2500)
