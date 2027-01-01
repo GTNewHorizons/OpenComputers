@@ -21,6 +21,7 @@ object ModGregtech extends ModProxy {
     Driver.add(DriverOutputHatch)
     Driver.add(DriverOutputBus)
     Driver.add(new ConverterDataStick)
+    Driver.add(DriverDTPF)
 
     Driver.add(new DriverBECIONode)
     Driver.add(new DriverBECStorage)
