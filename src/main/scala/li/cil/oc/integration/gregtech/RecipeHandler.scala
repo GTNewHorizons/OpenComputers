@@ -3,11 +3,16 @@ package li.cil.oc.integration.gregtech
 import java.util
 import com.typesafe.config.Config
 import com.typesafe.config.ConfigValue
+import cpw.mods.fml.common.registry.GameRegistry
 import gregtech.api.enums.GTValues
+import gregtech.api.enums.ItemList
 import gregtech.api.recipe.RecipeMaps
+import li.cil.oc.{Constants, OpenComputers, api}
 import li.cil.oc.common.recipe.Recipes
 import li.cil.oc.common.recipe.Recipes.RecipeException
+import li.cil.oc.integration.Mods
 import net.minecraft.item.ItemStack
+import net.minecraftforge.fluids.FluidRegistry
 import net.minecraftforge.oredict.OreDictionary
 
 import scala.collection.convert.WrapAsScala._
@@ -24,6 +29,7 @@ object RecipeHandler {
     Recipes.registerRecipeHandler("gt_lathe", addGTLatheRecipe)
     Recipes.registerRecipeHandler("gt_laserEngraver", addGTLaserEngraverRecipe)
     Recipes.registerRecipeHandler("gt_wiremill", addGTWireMillRecipe)
+    registerNeutroniumUpgradeRecipe()
   }
 
   def addGTAlloySmelterRecipe(output: ItemStack, recipe: Config) {
@@ -207,6 +213,34 @@ object RecipeHandler {
       GTValues.RA.stdBuilder().itemInputs(primaryInput).itemOutputs(output).duration(duration).eut(eu)
         .addTo(RecipeMaps.wiremillRecipes)
     }
+  }
+
+  private def registerNeutroniumUpgradeRecipe(): Unit = {
+    if (!Mods.AppliedEnergistics2.isAvailable) {
+      return
+    }
+
+    // Register this GTNH-specific recipe in code so it is available even when
+    // the active user.recipes file does not include the bundled default set.
+    val energyCellBlock = GameRegistry.findBlock(Mods.AppliedEnergistics2.id, "tile.BlockCreativeEnergyCell")
+    val plastic = FluidRegistry.getFluidStack("molten.plastic", 288)
+    val circuitBoard = ItemList.Circuit_Board_Plastic_Advanced.get(8)
+    val upgrade = api.Items.get(Constants.ItemName.NeutroniumUpgrade)
+    if (energyCellBlock == null || plastic == null || circuitBoard == null || upgrade == null) {
+      OpenComputers.log.warn("Could not register the Neutronium Energy Upgrade assembler recipe: required items or fluids are unavailable.")
+      return
+    }
+
+    val chips = api.Items.get(Constants.ItemName.ChipTier3).createItemStack(8)
+    GTValues.RA.stdBuilder()
+      .itemInputs(chips, circuitBoard, new ItemStack(energyCellBlock))
+      .fluidInputs(plastic)
+      .itemOutputs(upgrade.createItemStack(1))
+      .eut(524288) // UV
+      .duration(600)
+      .addTo(RecipeMaps.assemblerRecipes)
+
+    OpenComputers.log.info("Registered UV assembler recipe for the Neutronium Energy Upgrade.")
   }
 
   private def parseRecipe(output: ItemStack, recipe: Config) = {
