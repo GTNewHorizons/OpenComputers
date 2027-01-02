@@ -45,6 +45,8 @@
 * [拴绳升级](leashUpgrade.md)
 * [MFU](mfu.md)
 * [导航升级](navigationUpgrade.md)
+* [中子能源升级](neutroniumUpgrade.md)
+* [中子能源卡](neutroniumCard.md)
 * [活塞升级](pistonUpgrade.md)
 * [告示牌升级](signUpgrade.md)
 * [太阳能发电机升级](solarGeneratorUpgrade.md)
