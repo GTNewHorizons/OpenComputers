@@ -171,6 +171,8 @@ item.oc.Server3.name=特级服务器
 item.oc.TabletCase3.name=平板电脑保护套T3
 item.oc.UpgradeBeekeeper.name=养蜂员升级
 item.oc.UpgradeRITEG.name=放射性同位素温差发电机升级
+item.oc.UpgradeNeutronium.name=中子能源升级
+item.oc.NeutroniumCard.name=中子能源卡
 item.oc.UpgradeConfigurator.name=配置器升级
 item.oc.TpsCard.name=TPS卡
 
@@ -409,6 +411,8 @@ oc:tooltip.WirelessNetworkCard=在普通网卡的功能外，还多出了以无�
 oc:tooltip.WorldSensorCard=可读取关于世界的信息，例如地心引力大小以及是否有可供呼吸的大气。使用风险自负，对根据扩展卡输出信息所作决策导致的人身或精神损伤，制造商概不负责。我们有律师团，还有钱，别想起诉我们。
 oc:tooltip.Wrench=螺丝刀和扳手的混合产物，这个工具很容易入门，却很难精通。
 oc:tooltip.UpgradeRITEG=使用微型核弹为你的微控制器和工作台供能.斯特林发电机产能速度：%s%%.
+oc:tooltip.UpgradeNeutronium=安装在机器人或无人机中时，持续为所在能源网络提供近乎无限的能量。
+oc:tooltip.NeutroniumCard=安装在机箱或服务器中时，持续为所在能源网络提供近乎无限的能量。
 
 # 成就
 achievement.oc.adapter=插吧宝贝

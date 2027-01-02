@@ -59,6 +59,12 @@ object Recipes {
     delegate
   }
 
+  def addSubItemWithBuiltinRecipe[T <: Delegate](delegate: T, name: String, oreDict: String*) = {
+    Items.registerItem(delegate, name)
+    register(delegate.createItemStack(), oreDict: _*)
+    delegate
+  }
+
   def addItem(instance: Item, name: String, oreDict: String*) = {
     Items.registerItem(instance, name)
     addRecipe(new ItemStack(instance), name)
@@ -211,6 +217,9 @@ object Recipes {
       val switch = api.Items.get(Constants.BlockName.Switch)
       val tablet = api.Items.get(Constants.ItemName.Tablet)
       val linkedCard = api.Items.get(Constants.ItemName.LinkedCard)
+      val cardBase = api.Items.get(Constants.ItemName.Card)
+      val neutroniumUpgrade = api.Items.get(Constants.ItemName.NeutroniumUpgrade)
+      val neutroniumCard = api.Items.get(Constants.ItemName.NeutroniumCard)
 
       // Navigation upgrade recrafting.
       GameRegistry.addRecipe(new ExtendedShapelessOreRecipe(
@@ -250,6 +259,11 @@ object Recipes {
       GameRegistry.addRecipe(new ExtendedShapelessOreRecipe(
         tablet.createItemStack(1),
         tablet.createItemStack(1), eeprom.createItemStack(1)))
+
+      // Neutronium energy card for computer cases and servers.
+      GameRegistry.addRecipe(new ExtendedShapelessOreRecipe(
+        neutroniumCard.createItemStack(1),
+        neutroniumUpgrade.createItemStack(1), cardBase.createItemStack(1)))
 
       // Chamelium block splitting.
       GameRegistry.addRecipe(new ExtendedShapelessOreRecipe(

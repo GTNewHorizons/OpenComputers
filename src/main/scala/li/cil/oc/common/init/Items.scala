@@ -553,6 +553,8 @@ object Items extends ItemAPI {
     Recipes.addSubItem(new item.UpgradeRITEG(multi), Constants.ItemName.RITEGUpgrade, "oc:rtgUpgrade")
 
     Recipes.addSubItem(new item.TpsCard(multi), Constants.ItemName.TpsCard, "oc:tpsCard")
+    Recipes.addSubItemWithBuiltinRecipe(new item.UpgradeNeutronium(multi), Constants.ItemName.NeutroniumUpgrade, "oc:neutroniumUpgrade")
+    Recipes.addSubItemWithBuiltinRecipe(new item.NeutroniumCard(multi), Constants.ItemName.NeutroniumCard, "oc:neutroniumCard")
 
     // Register aliases.
     for ((k, v) <- aliases) {

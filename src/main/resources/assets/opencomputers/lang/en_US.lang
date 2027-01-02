@@ -176,6 +176,8 @@ item.oc.Server3.name=Server (Tier 4)
 item.oc.TabletCase3.name=Tablet Case (Tier 3)
 item.oc.UpgradeBeekeeper.name=Beekeeper Upgrade
 item.oc.UpgradeRITEG.name=RITEG Upgrade
+item.oc.UpgradeNeutronium.name=Neutronium Energy Upgrade
+item.oc.NeutroniumCard.name=Neutronium Energy Card
 item.oc.UpgradeConfigurator.name=Configurator Upgrade
 item.oc.TpsCard.name=TPS card
 item.oc.ItemUpgradeAE.name=ME Upgrade
@@ -420,6 +422,8 @@ oc:tooltip.WirelessNetworkCard=Allows wireless sending of network messages in ad
 oc:tooltip.WorldSensorCard=Allows reading out information about the world, such as its gravity and whether it has a breathable atmosphere. Use results at own risk. The manufacturer takes no responsibility for bodily or material harm caused by decisions made upon the cards' outputs. We have lawyers. And money. Don't even try.
 oc:tooltip.Wrench=A hybrid of Screwdriver and Wrench, this tool is easy to learn, but hard to master.
 oc:tooltip.UpgradeRITEG=Pocket nuke for your microcontrollers and tablets. Generates energy at %s%% of the speed of a Stirling Engine.
+oc:tooltip.UpgradeNeutronium=Provides effectively unlimited energy while installed in a robot or drone.
+oc:tooltip.NeutroniumCard=Provides effectively unlimited energy while installed in a computer case or server.
 
 
 #Achievements
